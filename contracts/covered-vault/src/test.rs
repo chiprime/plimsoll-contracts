@@ -5,11 +5,7 @@ use coverage_ledger::{CoverageLedger, CoverageLedgerClient as LedgerClient, Ledg
 use plimsoll_types::Role;
 use reporter_registry::{ReporterRegistry, ReporterRegistryClient};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger as _, MockAuth, MockAuthInvoke},
-    token::{StellarAssetClient, TokenClient},
-    Address, BytesN, Env, IntoVal, String,
-
-    testutils::{Address as _, Events as _, Ledger as _},
+    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
     xdr::{ContractEvent, ContractEventBody},
     Address, BytesN, Env, IntoVal, Map, String, Symbol, TryFromVal, Val, Vec,
@@ -25,13 +21,11 @@ struct Fixture {
     vault: CoveredVaultClient<'static>,
     ledger: LedgerClient<'static>,
     token: TokenClient<'static>,
-    admin: Address,
     sac: Address,
     issuer: Address,
     poster: Address,
     user: Address,
     approver: Address,
-    vault_admin: Address,
 }
 
 fn setup() -> Fixture {
@@ -52,7 +46,7 @@ fn setup() -> Fixture {
     let handle = env.register_stellar_asset_contract_v2(sac_admin);
     let sac = handle.address();
     let issuer = handle.issuer().address();
-    ledger.list_asset(&sac, &None);
+    ledger.list_asset(&sac);
 
     let poster = Address::generate(&env);
     registry.set_reporter(
@@ -65,15 +59,6 @@ fn setup() -> Fixture {
     let vault_id = env.register(
         CoveredVault,
         (
-    let vault_admin = Address::generate(&env);
-    let vault_id = env.register(
-        CoveredVault,
-        (
-            admin.clone(),
-    let vault_admin = Address::generate(&env);
-    let vault_id = env.register(
-        CoveredVault,
-        (
             admin.clone(),
             ledger_id,
             sac.clone(),
@@ -82,10 +67,6 @@ fn setup() -> Fixture {
             Tier::IssuerSigned,
             approver.clone(),
             50 * UNIT,
-            admin.clone(),
-            vault_admin.clone(),
-            admin.clone(),
-            vault_admin.clone(),
         ),
     );
     let vault = CoveredVaultClient::new(&env, &vault_id);
@@ -100,13 +81,11 @@ fn setup() -> Fixture {
         vault,
         ledger,
         token,
-        admin,
         sac,
         issuer,
         poster,
         user,
         approver,
-        vault_admin,
     }
 }
 
@@ -396,13 +375,13 @@ fn deposit_emits_coverage_dropped_when_post_deposit_coverage_is_false() {
         CoveredVault,
         (
             admin,
-            Address::generate(&env),
             ledger,
             sac.clone(),
             10_000u32,
             DAY,
             Tier::IssuerSigned,
             vault_admin,
+            50 * UNIT,
         ),
     );
     let vault = CoveredVaultClient::new(&env, &vault_id);
@@ -583,6 +562,8 @@ fn version_is_the_constant() {
     let f = setup();
     assert_eq!(f.vault.version(), VERSION);
     assert_eq!(f.vault.version(), 1);
+}
+
 // ---- simulate_coverage ----------------------------------------------------
 
 #[test]
@@ -631,7 +612,7 @@ fn simulate_coverage_without_supply_returns_max() {
 #[test]
 fn admin_round_trips() {
     let f = setup();
-    assert_eq!(f.vault.admin(), f.vault_admin);
+    assert_eq!(f.vault.admin(), f.admin);
 }
 
 #[test]
@@ -640,11 +621,11 @@ fn update_thresholds_changes_config() {
     report(&f, 1_000 * UNIT, 1_000 * UNIT);
     // Raise min_bps above 100% → vault closes.
     f.vault
-        .update_thresholds(&f.vault_admin, &10_001u32, &DAY, &Tier::IssuerSigned);
+        .update_thresholds(&10_001u32, &DAY, &Tier::IssuerSigned);
     assert!(!f.vault.can_deposit());
     // Restore to 100% → vault opens again.
     f.vault
-        .update_thresholds(&f.vault_admin, &10_000u32, &DAY, &Tier::IssuerSigned);
+        .update_thresholds(&10_000u32, &DAY, &Tier::IssuerSigned);
     assert!(f.vault.can_deposit());
     let cfg = f.vault.config();
     assert_eq!(cfg.min_bps, 10_000);
@@ -656,7 +637,7 @@ fn update_thresholds_changes_config() {
 fn update_thresholds_emits_event() {
     let f = setup();
     f.vault
-        .update_thresholds(&f.vault_admin, &9_000u32, &(2 * DAY), &Tier::Transcribed);
+        .update_thresholds(&9_000u32, &(2 * DAY), &Tier::Transcribed);
     let cfg = f.vault.config();
     assert_eq!(cfg.min_bps, 9_000);
     assert_eq!(cfg.max_age, 2 * DAY);
@@ -671,8 +652,10 @@ fn update_thresholds_tightens_deposit_gate() {
     assert!(f.vault.can_deposit());
     // Require AuditorSigned — no such report exists.
     f.vault
-        .update_thresholds(&f.vault_admin, &10_000u32, &DAY, &Tier::AuditorSigned);
+        .update_thresholds(&10_000u32, &DAY, &Tier::AuditorSigned);
     assert!(!f.vault.can_deposit());
+}
+
 #[test]
 fn deposit_propagates_a_paused_ledger() {
     let f = setup();
@@ -684,7 +667,6 @@ fn deposit_propagates_a_paused_ledger() {
     assert_eq!(
         f.vault.try_deposit(&f.user, &UNIT),
         Err(Ok(LedgerError::Paused.into()))
-    );}
     );
 }
 
@@ -736,6 +718,9 @@ fn accept_admin_without_proposal_fails() {
     let f = setup();
     let res = f.vault.try_accept_admin();
     assert_eq!(res, Err(Ok(VaultError::NoPendingAdmin.into())));
+}
+
+#[test]
 fn propose_and_accept_vault_admin_transfers_the_role() {
     let f = setup();
     let new_admin = Address::generate(&f.env);
@@ -794,51 +779,84 @@ fn accept_vault_admin_without_a_pending_proposal_fails() {
 }
 
 #[test]
-fn propose_and_accept_admin_transfers_role_and_emits_events() {
+#[should_panic(expected = "Error(Contract, #4)")]
+fn a_negative_large_withdrawal_threshold_is_rejected() {
+    // The constructor cannot be reached through a `try_*` client, so the panic
+    // message below carries the code this assertion pins.
+    assert_eq!(VaultError::InvalidThreshold as u32, 4);
+    let env = Env::default();
+    env.mock_all_auths();
+    let sac = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let ledger = env.register(FlakyLedger, ());
+    env.register(
+        CoveredVault,
+        (
+            Address::generate(&env),
+            ledger,
+            sac,
+            10_000u32,
+            DAY,
+            Tier::IssuerSigned,
+            Address::generate(&env),
+            -1i128,
+        ),
+    );
+}
+
+// ---- tiered withdrawal delays (#256) -------------------------------------
+
+#[test]
+fn withdrawal_tiers_apply_small_and_large_delays() {
     let f = setup();
-    assert_eq!(f.vault.admin(), f.admin);
-    assert_eq!(f.vault.pending_admin(), None);
+    report(&f, 1_000 * UNIT, 1_000 * UNIT);
+    f.vault.deposit(&f.user, &(100 * UNIT));
+    f.vault.set_withdrawal_tiers(&600, &7_200);
+    assert_eq!(f.vault.withdrawal_delays(), (600, 7_200));
 
-    let next_admin = Address::generate(&f.env);
-    f.vault.propose_admin(&next_admin);
-    assert_eq!(f.env.auths()[0].0, f.admin);
-
-    let events = f.env.events().all().filter_by_contract(&f.vault.address);
-    let (topics, data) = decode_event(&f.env, events.events().last().unwrap());
-    let expected_topics: Vec<Val> = (
-        Symbol::new(&f.env, "vault_admin_proposed"),
-        next_admin.clone(),
-    )
-        .into_val(&f.env);
-    assert_eq!(topics, expected_topics);
-    assert!(Map::<Symbol, Val>::try_from_val(&f.env, &data)
-        .unwrap()
-        .is_empty());
-    assert_eq!(f.vault.pending_admin(), Some(next_admin.clone()));
-    assert_eq!(f.vault.admin(), f.admin);
-
-    f.vault.accept_admin();
-    assert_eq!(f.env.auths()[0].0, next_admin);
-
-    let events = f.env.events().all().filter_by_contract(&f.vault.address);
-    let (topics, data) = decode_event(&f.env, events.events().last().unwrap());
-    let expected_topics: Vec<Val> = (
-        Symbol::new(&f.env, "vault_admin_transferred"),
-        f.admin.clone(),
-        next_admin.clone(),
-    )
-        .into_val(&f.env);
-    assert_eq!(topics, expected_topics);
-    assert!(Map::<Symbol, Val>::try_from_val(&f.env, &data)
-        .unwrap()
-        .is_empty());
-    assert_eq!(f.vault.admin(), next_admin);
-    assert_eq!(f.vault.pending_admin(), None);
+    // 40 and 50 units are at or below the 50-unit threshold: small delay.
+    assert_eq!(f.vault.request_withdraw(&f.user, &(40 * UNIT)), T0 + 600);
+    assert_eq!(f.vault.request_withdraw(&f.user, &(50 * UNIT)), T0 + 600);
+    // 51 units is above the threshold: large delay.
+    assert_eq!(f.vault.request_withdraw(&f.user, &(51 * UNIT)), T0 + 7_200);
 }
 
 #[test]
-fn accept_admin_without_proposal_fails() {
+fn withdrawal_tiers_reject_small_slower_than_large() {
     let f = setup();
-    let res = f.vault.try_accept_admin();
-    assert_eq!(res, Err(Ok(VaultError::NoPendingAdmin.into())));
+    assert_eq!(
+        f.vault.try_set_withdrawal_tiers(&7_200, &600),
+        Err(Ok(VaultError::InvalidDelay.into()))
+    );
+}
+
+#[test]
+fn withdrawal_tiers_reject_timestamp_overflow() {
+    let f = setup();
+    assert_eq!(
+        f.vault.try_set_withdrawal_tiers(&u64::MAX, &u64::MAX),
+        Err(Ok(VaultError::InvalidDelay.into()))
+    );
+    assert_eq!(
+        f.vault.try_set_withdrawal_tiers(&60, &u64::MAX),
+        Err(Ok(VaultError::InvalidDelay.into()))
+    );
+}
+
+#[test]
+fn withdrawal_tiers_require_admin_auth() {
+    let f = setup();
+    f.env.mock_auths(&[]);
+    assert!(f.vault.try_set_withdrawal_tiers(&60, &120).is_err());
+    assert_eq!(f.vault.withdrawal_delays(), (0, 0));
+}
+
+#[test]
+fn set_withdrawal_delay_clears_tier_overrides() {
+    let f = setup();
+    f.vault.set_withdrawal_tiers(&60, &120);
+    f.vault.set_withdrawal_delay(&30);
+    assert_eq!(f.vault.withdrawal_delays(), (30, 30));
+    assert_eq!(f.vault.withdrawal_delay_seconds(), 30);
 }
