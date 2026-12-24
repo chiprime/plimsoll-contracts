@@ -1,20 +1,17 @@
 {
-  "_comment": "CPU instruction and memory ceilings for the coverage-ledger calls that matter on other contracts' hot paths. Measured natively by the resource-budget tests in contracts/coverage-ledger/src/test.rs, with about 20% headroom over the cost on 2026-11-21. Raise a ceiling deliberately, in the commit that needs the room, so growth is argued for rather than absorbed. post_reserve raised on 2026-11-25 for the per-asset reporter cap (#109): a reporter new to an asset now costs one more cross-contract read, reporter-registry.max_reporters, plus the reads that count the asset's reporters. Re-measure on the next run of the budget tests and tighten it.",
-  "_comment": "CPU instruction and memory ceilings for the coverage-ledger calls that matter on other contracts' hot paths. Measured natively by the resource-budget tests in contracts/coverage-ledger/src/test.rs, with about 20% headroom over the cost on 2026-11-21. Raise a ceiling deliberately, in the commit that needs the room, so growth is argued for rather than absorbed. is_covered and post_reserve raised 2026-11-26 (249639 and 309575 measured + ~20% headroom) for issuer-delegate, native-supply, and alias features merged from main.",
+  "_comment": "CPU instruction and memory ceilings for the coverage-ledger calls that matter on other contracts' hot paths. Measured natively by the resource-budget tests in contracts/coverage-ledger/src/test.rs. Raise a ceiling deliberately, in the commit that needs the room, so growth is argued for rather than absorbed. Re-measured on 2026-12-23 with about 20% headroom (is_covered 325942 CPU / 138222 bytes, post_supply 371293 / 156782, post_reserve 999854 / 343939). Two causes: the test helper subtracted the previous call's cost, because the host resets its budget per invocation, so earlier figures were too low; and features merged since 2026-11-27 were never measured (minimum stake check, per-asset reporter cap, recent-reports list, reputation call, coverage history).",
   "functions": {
     "is_covered": {
-      "cpu_instructions": 300000,
-      "memory_bytes": 134000
+      "cpu_instructions": 392000,
+      "memory_bytes": 166000
     },
     "post_supply": {
-      "cpu_instructions": 230000,
-      "memory_bytes": 116000
+      "cpu_instructions": 446000,
+      "memory_bytes": 189000
     },
     "post_reserve": {
-      "cpu_instructions": 320000,
-      "memory_bytes": 165000
-      "cpu_instructions": 372000,
-      "memory_bytes": 179000
+      "cpu_instructions": 1200000,
+      "memory_bytes": 413000
     }
   }
 }

@@ -91,46 +91,32 @@ entries today: every code below is covered.
 | ---: | --- | --- | --- |
 | 1 | [`ReporterNotFound`](#1-reporternotfound) | [`NotAStellarAsset`](#1-notastellarasset) | [`InvalidAmount`](#1-invalidamount) |
 | 2 | [`InvalidName`](#2-invalidname) | [`AlreadyListed`](#2-alreadylisted) | [`NotCovered`](#2-notcovered) |
-| 3 | | [`AssetNotListed`](#3-assetnotlisted) | [`InsufficientBalance`](#3-insufficientbalance) |
-| 4 | | | [`InvalidThreshold`](#4-invalidthreshold) |
-| 4 | | [`NotSupplyPoster`](#4-notsupplyposter) | |
-| 5 | [`InsufficientStake`](#5-insufficientstake) | [`NotReporter`](#5-notreporter) | |
-| 6 | [`InvalidStakeAmount`](#6-invalidstakeamount) | [`InvalidAmount`](#6-invalidamount) | |
-| 7 | [`ReporterAlreadyRegistered`](#7-reporteralreadyregistered) | [`FutureLedger`](#7-futureledger) | |
+| 3 | [`UpgradeNotProposed`](#3-upgradenotproposed) | [`AssetNotListed`](#3-assetnotlisted) | [`InsufficientBalance`](#3-insufficientbalance) |
+| 4 | [`UpgradeDelayNotElapsed`](#4-upgradedelaynotelapsed) | [`NotSupplyPoster`](#4-notsupplyposter) |  |
+| 5 | [`InvalidMetadata`](#5-invalidmetadata) | [`NotReporter`](#5-notreporter) |  |
+| 6 | [`InvalidStakeAmount`](#6-invalidstakeamount) | [`InvalidAmount`](#6-invalidamount) |  |
+| 7 | [`InsufficientStake`](#7-insufficientstake) | [`FutureLedger`](#7-futureledger) |  |
+| 8 | [`ReporterAlreadyRegistered`](#8-reporteralreadyregistered) | [`StaleLedger`](#8-staleledger) |  |
+| 9 | `InvalidQuorum` | [`FutureTimestamp`](#9-futuretimestamp) |  |
+| 10 | `DuplicateDispute` | [`StaleReport`](#10-stalereport) |  |
+| 11 | `DisputeAlreadyRejected` | [`InvalidUri`](#11-invaliduri) |  |
+| 12 | `HoldingPeriodElapsed` | [`ImplausibleAmount`](#12-implausibleamount) |  |
+| 13 | [`InvalidConfirmWindow`](#13-invalidconfirmwindow) | [`TooManyReporters`](#13-toomanyreporters) |  |
+| 14 | [`PendingRegistrationNotFound`](#14-pendingregistrationnotfound) | [`UpgradeNotProposed`](#14-upgradenotproposed) |  |
+| 15 | [`RegistrationExpired`](#15-registrationexpired) | [`UpgradeDelayNotElapsed`](#15-upgradedelaynotelapsed) |  |
+| 16 | [`InvalidMaxReporters`](#16-invalidmaxreporters) | `SelfAlias` |  |
+| 17 | [`EmptyBatch`](#17-emptybatch) | [`Paused`](#17-paused) |  |
+| 18 | `TooManyTags` | [`LedgerTooOld`](#18-ledgertooold) |  |
+| 19 | `UntrustedLedger` | [`NoReportToRetract`](#19-noreporttoretract) |  |
+| 20 |  | [`InsufficientStake`](#20-insufficientstake) |  |
+| 21 |  | [`TooManyReportersPerAsset`](#21-toomanyreportersperasset) |  |
+| 22 |  | [`UriTooShort`](#22-uritooshort) |  |
+| 23 |  | `NotAWatcher` |  |
+| 24 |  | `AlreadyDisputed` |  |
+| 25 |  | `DisputeNotFound` |  |
 
-| 3 | `UpgradeNotProposed` | [`AssetNotListed`](#3-assetnotlisted) | [`InsufficientBalance`](#3-insufficientbalance) |
-| 4 | `UpgradeDelayNotElapsed` | [`NotSupplyPoster`](#4-notsupplyposter) | [`NoPendingAdmin`](#4-nopendingadmin) |
-| 5 | [`InvalidMetadata`](#5-invalidmetadata) | [`NotReporter`](#5-notreporter) | |
-| 6 | [`InvalidStakeAmount`](#6-invalidstakeamount) | [`InvalidAmount`](#6-invalidamount) | |
-| 7 | [`InsufficientStake`](#7-insufficientstake) | [`FutureLedger`](#7-futureledger) | |
-| 8 | [`InvalidMaxReporters`](#8-invalidmaxreporters) | [`StaleLedger`](#8-staleledger) | |
-| 9 | [`EmptyBatch`](#9-emptybatch) | [`FutureTimestamp`](#9-futuretimestamp) | |
-| 6 | [`InvalidConfirmWindow`](#6-invalidconfirmwindow) | [`InvalidAmount`](#6-invalidamount) | |
-| 7 | [`PendingRegistrationNotFound`](#7-pendingregistrationnotfound) | [`FutureLedger`](#7-futureledger) | |
-| 8 | [`RegistrationExpired`](#8-registrationexpired) | [`StaleLedger`](#8-staleledger) | |
-| 4 | `UpgradeDelayNotElapsed` | [`NotSupplyPoster`](#4-notsupplyposter) | [`InvalidDelay`](#4-invaliddelay) |
-| 5 | [`InvalidMetadata`](#5-invalidmetadata) | [`NotReporter`](#5-notreporter) | [`NoPendingWithdrawal`](#5-nopendingwithdrawal) |
-| 6 | | [`InvalidAmount`](#6-invalidamount) | [`WithdrawalDelayNotElapsed`](#6-withdrawaldelaynotelapsed) |
-| 7 | | [`FutureLedger`](#7-futureledger) | |
-| 8 | | [`StaleLedger`](#8-staleledger) | |
-| 6 | [`InvalidConfirmWindow`](#6-invalidconfirmwindow) | [`InvalidAmount`](#6-invalidamount) | |
-| 7 | [`PendingRegistrationNotFound`](#7-pendingregistrationnotfound) | [`FutureLedger`](#7-futureledger) | |
-| 8 | [`RegistrationExpired`](#8-registrationexpired) | [`StaleLedger`](#8-staleledger) | |
-| 9 | | [`FutureTimestamp`](#9-futuretimestamp) | |
-| 10 | | [`StaleReport`](#10-stalereport) | |
-| 11 | | [`InvalidUri`](#11-invaliduri) | |
-| 12 | | [`ImplausibleAmount`](#12-implausibleamount) | |
-| 13 | | [`TooManyReporters`](#13-toomanyreporters) | |
-| 16 | | [`InsufficientStake`](#16-insufficientstake) | |
-
-| 14 | | [`UpgradeNotProposed`](#14-upgradenotproposed) | |
-| 15 | | [`UpgradeDelayNotElapsed`](#15-upgradedelaynotelapsed) | |
-| 16 | | [`SelfAlias`](#16-selfalias) | |
-| 17 | | [`Paused`](#17-paused) | |
-| 18 | | [`LedgerTooOld`](#18-ledgertooold) | |
-| 19 | | [`NoReportToRetract`](#19-noreporttoretract) | |
-| 20 | | [`TooManyReportersPerAsset`](#20-toomanyreportersperasset) | |
-| 20 | | [`UriTooShort`](#20-uritoshort) | |
+The vault's codes from 4 up are still being settled: the sources on `main`
+assign 4 to three different errors. Codes 1 to 3 are final.
 
 ## RegistryError
 
@@ -166,48 +152,6 @@ are admin-only, so they reach maintainers rather than end users;
   one bad name fails the whole call and nothing is written; the entry that
   caused it is the one to fix.
 
-### 5 `InsufficientStake`
-
-- **Raised by:** `register_reporter(reporter, name)`.
-- **Cause:** The reporter's current balance of the configured native XLM SAC
-  is below `min_stake_stroops`.
-- **Remedy:** Fund the reporter with the required XLM balance, then retry.
-
-### 6 `InvalidStakeAmount`
-
-- **Raised by:** `set_stake_requirement(stake_asset, min_stake_stroops)`.
-- **Cause:** The configured minimum is negative.
-- **Remedy:** Set a non-negative number of stroops.
-
-### 7 `ReporterAlreadyRegistered`
-
-- **Raised by:** `register_reporter(reporter, name)`.
-- **Cause:** The address already has a role. Self-registration only creates a
-  new supply-poster entry and cannot replace an admin-managed role.
-- **Remedy:** Continue using the existing role, or ask the registry admin to
-  change it with `set_reporter`.
-
-### 5 `InsufficientStake`
-
-- **Raised by:** `register_reporter(reporter, name)`.
-- **Cause:** The reporter's current balance of the configured native XLM SAC
-  is below `min_stake_stroops`.
-- **Remedy:** Fund the reporter with the required XLM balance, then retry.
-
-### 6 `InvalidStakeAmount`
-
-- **Raised by:** `set_stake_requirement(stake_asset, min_stake_stroops)`.
-- **Cause:** The configured minimum is negative.
-- **Remedy:** Set a non-negative number of stroops.
-
-### 7 `ReporterAlreadyRegistered`
-
-- **Raised by:** `register_reporter(reporter, name)`.
-- **Cause:** The address already has a role. Self-registration only creates a
-  new supply-poster entry and cannot replace an admin-managed role.
-- **Remedy:** Continue using the existing role, or ask the registry admin to
-  change it with `set_reporter`.
-
 ### 5 `InvalidMetadata`
 
 - **Raised by:** `update_reporter_metadata(reporter, name, website_uri,
@@ -218,25 +162,11 @@ are admin-only, so they reach maintainers rather than end users;
 - **Remedy:** Shorten the URL or omit those fields. The `name` field is a
   `Symbol` and is already limited to 32 bytes by the host.
 
-### 6 `InvalidConfirmWindow`
-
-- **Raised by:** `register_reporter(reporter, role, name, confirm_window_ledgers)`.
-- **Cause:** `confirm_window_ledgers` is `0`.
-- **Remedy:** Pass a positive confirmation window in ledgers.
-
-### 7 `PendingRegistrationNotFound`
-
-- **Raised by:** `confirm_registration(reporter)`.
-- **Cause:** No pending registration exists for `reporter`.
-- **Remedy:** Have the admin call `register_reporter` first.
-
-### 8 `RegistrationExpired`
-
-- **Raised by:** `confirm_registration(reporter)`.
-- **Cause:** The current ledger sequence is past `expires_at_ledger`.
-- **Remedy:** Clean up with `cleanup_expired_registration` and have the admin
-  re-register the reporter.
 ### 6 `InvalidStakeAmount`
+
+- **Raised by:** `set_stake_requirement(stake_asset, min_stake_stroops)`.
+- **Cause:** The configured minimum is negative.
+- **Remedy:** Set a non-negative number of stroops.
 
 - **Raised by:** `top_up_stake(reporter, amount)`, `reduce_stake(reporter, amount)`.
 - **Cause:** `amount` is zero or negative, or adding `amount` to the existing
@@ -245,11 +175,43 @@ are admin-only, so they reach maintainers rather than end users;
 
 ### 7 `InsufficientStake`
 
+- **Raised by:** `register_reporter(reporter, name)`.
+- **Cause:** The reporter's current balance of the configured native XLM SAC
+  is below `min_stake_stroops`.
+- **Remedy:** Fund the reporter with the required XLM balance, then retry.
+
 - **Raised by:** `reduce_stake(reporter, amount)`.
 - **Cause:** `amount` exceeds the reporter's currently tracked stake (`stake_of`).
 - **Remedy:** Query `stake_of(reporter)` and reduce by at most that amount.
 
-### 8 `InvalidMaxReporters`
+### 8 `ReporterAlreadyRegistered`
+
+- **Raised by:** `register_reporter(reporter, name)`.
+- **Cause:** The address already has a role. Self-registration only creates a
+  new supply-poster entry and cannot replace an admin-managed role.
+- **Remedy:** Continue using the existing role, or ask the registry admin to
+  change it with `set_reporter`.
+
+### 13 `InvalidConfirmWindow`
+
+- **Raised by:** `propose_registration(reporter, role, name, confirm_window_ledgers)`.
+- **Cause:** `confirm_window_ledgers` is `0`.
+- **Remedy:** Pass a positive confirmation window in ledgers.
+
+### 14 `PendingRegistrationNotFound`
+
+- **Raised by:** `confirm_registration(reporter)`.
+- **Cause:** No pending registration exists for `reporter`.
+- **Remedy:** Have the admin call `propose_registration` first.
+
+### 15 `RegistrationExpired`
+
+- **Raised by:** `confirm_registration(reporter)`.
+- **Cause:** The current ledger sequence is past `expires_at_ledger`.
+- **Remedy:** Clean up with `cleanup_expired_registration` and have the admin
+  re-register the reporter.
+
+### 16 `InvalidMaxReporters`
 
 - **Raised by:** `set_max_reporters(max)`.
 - **Cause:** `max` is zero, which would stop every asset taking a new
@@ -257,7 +219,7 @@ are admin-only, so they reach maintainers rather than end users;
 - **Remedy:** Set at least 1. The default is 20, above what the per-tier caps
   allow, so a value only changes anything when the admin lowers it.
 
-### 9 `EmptyBatch`
+### 17 `EmptyBatch`
 
 - **Raised by:** `batch_register(reporters)`.
 - **Cause:** the list is empty, so the call would do nothing. It is refused
@@ -265,6 +227,37 @@ are admin-only, so they reach maintainers rather than end users;
   the caller that built it.
 - **Remedy:** Pass at least one entry. A single reporter can also go through
   `set_reporter`.
+
+### 20 `NotReporter`
+
+- **Raised by:** `propose_admin`, `vote_admin`.
+- **Cause:** The caller is not an active registered reporter.
+- **Remedy:** Only an active reporter may propose or vote on a new admin.
+
+### 21 `NoAdminProposal`
+
+- **Raised by:** `vote_admin`.
+- **Cause:** No admin proposal is open.
+- **Remedy:** Have an active reporter call `propose_admin` first.
+
+### 22 `AlreadyVoted`
+
+- **Raised by:** `vote_admin`.
+- **Cause:** The voter already voted on the open proposal.
+- **Remedy:** Each reporter may vote once per proposal.
+
+### 23 `AdminProposalExists`
+
+- **Raised by:** `propose_admin`.
+- **Cause:** A proposal is already open. Only one admin proposal may be open at
+  a time.
+- **Remedy:** Vote on or resolve the open proposal before proposing another.
+
+### 24 `InvalidCandidate`
+
+- **Raised by:** `propose_admin`.
+- **Cause:** The candidate is already the current admin.
+- **Remedy:** Propose a different address.
 
 ## LedgerError
 
@@ -325,14 +318,6 @@ when several apply the caller sees the first:
 - **Remedy:** Sign with the registered supply-poster account. A maintainer can
   grant the role with `reporter-registry.set_reporter(poster, SupplyPoster, name)`;
   the poster must also keep the configured minimum XLM balance.
-
-### 16 `InsufficientStake`
-
-- **Raised by:** `post_supply`.
-- **Cause:** The poster is registered as a supply poster but its current XLM
-  balance is below the minimum configured in reporter-registry.
-- **Remedy:** Restore the required XLM balance and retry. The check is live on
-  every submission; registering once does not lock or custody the balance.
 
 ### 5 `NotReporter`
 
@@ -480,7 +465,15 @@ when several apply the caller sees the first:
 - **Remedy:** Sign with the address that posted the report, and confirm the
   report still exists at the reporter's current tier.
 
-### 20 `TooManyReportersPerAsset`
+### 20 `InsufficientStake`
+
+- **Raised by:** `post_supply`.
+- **Cause:** The poster is registered as a supply poster but its current XLM
+  balance is below the minimum configured in reporter-registry.
+- **Remedy:** Restore the required XLM balance and retry. The check is live on
+  every submission; registering once does not lock or custody the balance.
+
+### 21 `TooManyReportersPerAsset`
 
 - **Raised by:** `post_reserve`.
 - **Cause:** the asset already holds reports from
@@ -496,7 +489,8 @@ when several apply the caller sees the first:
   `reporter-registry.set_max_reporters(n)`. With the default cap this error is
   unreachable, because the per-tier caps allow at most twelve entries per
   asset and `TooManyReporters` is checked first.
-### 20 `UriTooShort`
+
+### 22 `UriTooShort`
 
 - **Raised by:** `post_reserve`.
 - **Cause:** `doc_uri` is non-empty but shorter than the configured minimum,
@@ -508,6 +502,25 @@ when several apply the caller sees the first:
   `set_min_doc_uri_len` (`0` disables it, and an empty URI is then still
   `InvalidUri`). `doc_hash` is what proves the content, so a stable, short
   link is fine.
+
+### 26 `EmptyBatch`
+
+- **Raised by:** `batch_list_assets`.
+- **Cause:** The asset list is empty.
+- **Remedy:** Pass between 1 and 20 asset addresses.
+
+### 27 `TooManyAssets`
+
+- **Raised by:** `batch_list_assets`.
+- **Cause:** The asset list has more than `MAX_BATCH_ASSETS = 20` entries.
+- **Remedy:** Split the list into batches of at most 20.
+
+### 28 `AlreadyRetired`
+
+- **Raised by:** `retire_asset`.
+- **Cause:** `old` already has a registered alias or retirement.
+- **Remedy:** Read `successor_of(old)` and `retired_at(old)` instead of
+  replacing the retirement.
 
 ## VaultError
 
@@ -554,17 +567,20 @@ users meet most.
 - **Raised by:** the vault constructor.
 - **Cause:** `large_withdrawal_threshold` is negative.
 - **Remedy:** Configure a non-negative amount in the asset's smallest unit.
-### 4 `NoPendingAdmin`
+### 7 `NoPendingAdmin`
 
 - **Raised by:** `accept_admin`.
 - **Cause:** No admin transfer has been proposed with `propose_admin`.
 - **Remedy:** Have the current vault admin call `propose_admin(new_admin)` first.
-### 4 `InvalidDelay`
 
-- **Raised by:** `set_withdrawal_delay`, `request_withdraw`.
+### 8 `InvalidDelay`
+
+- **Raised by:** `set_withdrawal_delay`, `set_withdrawal_tiers`,
+  `request_withdraw`.
 - **Cause:** Adding the configured delay to the current ledger timestamp
-  overflows `u64`.
-- **Remedy:** Configure a delay that fits in the remaining timestamp range.
+  overflows `u64`, or in `set_withdrawal_tiers`, `small_delay > large_delay`.
+- **Remedy:** Configure delays that fit in the remaining timestamp range and
+  keep `small_delay <= large_delay`.
 
 ### 5 `NoPendingWithdrawal`
 

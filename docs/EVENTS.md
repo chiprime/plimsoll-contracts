@@ -54,6 +54,17 @@ with `code = "PUSD"` and
 No data map. Raised once per listed asset actually removed by `batch_delist`;
 unlisted addresses passed in the batch are skipped without emitting an event.
 
+### `asset_retired`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `asset_retired` | `Symbol` |
+| topic 1 | `old` | `Address` (contract) |
+| data | `replacement` | `Address` (contract) |
+
+Raised by `retire_asset` after the alias and retirement timestamp are stored.
+Both assets must be listed, and `old` can be retired only once.
+
 ### `supply_posted`
 
 | | Name | Type |
@@ -324,6 +335,19 @@ must treat "no key" and "void" as the same thing. The preimage of
 `contact_hash` is never published on-chain. `revoke` removes the metadata
 entry without a separate event; treat `reporter_revoked` as clearing it.
 
+### `reporter_metadata_hash_set`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `reporter_metadata_hash_set` | `Symbol` |
+| topic 1 | `reporter` | `Address` (account) |
+| data | `metadata_hash` | `Option<BytesN<32>>` |
+
+Raised by `set_reporter_metadata_hash`. `metadata_hash` is the SHA-256 of the
+document the reporter pins on IPFS; void means the commitment was cleared.
+`revoke` removes the commitment without a separate event; treat
+`reporter_revoked` as clearing it.
+
 ### `reporter_revoked`
 
 | | Name | Type |
@@ -402,6 +426,51 @@ Raised by `dispute_report` immediately after `report_disputed` when
 
 Same layout as the coverage ledger's, above. The two are distinct events on
 distinct contracts, so filter on `contract_id` as well as the topic.
+
+### `admin_proposed`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `admin_proposed` | `Symbol` |
+| topic 1 | `proposer` | `Address` (account) |
+| topic 2 | `candidate` | `Address` (account) |
+| data | `created_at_ledger` | `u32` |
+
+Raised by `propose_admin` when an active reporter opens a vote to admit a new
+registry admin.
+
+### `admin_vote_cast`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `admin_vote_cast` | `Symbol` |
+| topic 1 | `voter` | `Address` (account) |
+| topic 2 | `candidate` | `Address` (account) |
+| data | `votes` | `u32` |
+
+Raised by `vote_admin` for every accepted vote, including the one that reaches
+quorum.
+
+### `admin_admitted`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `admin_admitted` | `Symbol` |
+| topic 1 | `candidate` | `Address` (account) |
+| data | `votes` | `u32` |
+
+Raised by `vote_admin`, after `admin_vote_cast`, when the candidate reaches
+`admin_vote_quorum` and becomes the registry admin.
+
+### `admin_vote_quorum_set`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `admin_vote_quorum_set` | `Symbol` |
+| data | `quorum` | `u32` |
+
+Raised by `set_admin_vote_quorum` after storing the new number of votes needed
+to admit a new admin.
 
 ### `upgrade_proposed`, `upgrade_executed`, `upgrade_cancelled`
 
@@ -482,6 +551,16 @@ Raised by `request_withdraw` after the request is stored. A new request for the
 same address replaces the previous request and restarts the delay; changing the
 configured delay does not affect a request already queued.
 
+### `withdrawal_tiers_set`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `withdrawal_tiers_set` | `Symbol` |
+| data | `small_delay` | `u64` |
+| data | `large_delay` | `u64` |
+
+Raised by `set_withdrawal_tiers` after storing the tiered delays.
+
 ### `vault_admin_proposed`
 
 | | Name | Type |
@@ -550,6 +629,7 @@ pasted:
 | `stake_requirement_set` | `AAAADwAAABVzdGFrZV9yZXF1aXJlbWVudF9zZXQ=` |
 
 | `reporter_metadata_updated` | `AAAADwAAABlyZXBvcnRlcl9tZXRhZGF0YV91cGRhdGVk` |
+| `reporter_metadata_hash_set` | `AAAADwAAABpyZXBvcnRlcl9tZXRhZGF0YV9oYXNoX3NldAAA` |
 | `reporter_revoked` | `AAAADwAAABByZXBvcnRlcl9yZXZva2Vk` |
 | `max_reporters_set` | `AAAADwAAABFtYXhfcmVwb3J0ZXJzX3NldA==` |
 | `admin_transferred` | `AAAADwAAABFhZG1pbl90cmFuc2ZlcnJlZAAAAA==` |

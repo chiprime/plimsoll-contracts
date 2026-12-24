@@ -3,8 +3,6 @@
 extern crate std;
 
 use super::*;
-use coverage_ledger::{CoverageLedger, CoverageLedgerClient as LedgerClient};
-use plimsoll_types::{CoverageStatus, Role, PERSISTENT_EXTEND_TO};
 use coverage_ledger::{
     CoverageLedger, CoverageLedgerClient as LedgerClient, MAX_SUPPLY_LEDGER_AGE,
 };
@@ -230,11 +228,9 @@ fn unlisted_asset_is_not_covered() {
         .env
         .register_stellar_asset_contract_v2(Address::generate(&f.env))
         .address();
-    assert_eq!(
-        f.ledger
-            .is_covered(&other, &0, &u64::MAX, &Tier::Transcribed),
-        CoverageStatus::Uncovered
-    );
+    assert!(!f
+        .ledger
+        .is_covered(&other, &0, &u64::MAX, &Tier::Transcribed));
 }
 
 // ---- max_age --------------------------------------------------------------
@@ -282,11 +278,9 @@ fn weaker_tier_does_not_count() {
     f.supply(1_000 * UNIT);
     f.reserve(&f.transcriber, 1_000 * UNIT, f.now());
     assert!(!f.gate.is_open());
-    assert_eq!(
-        f.ledger
-            .is_covered(&f.sac, &10_000, &DAY, &Tier::Transcribed),
-        CoverageStatus::Covered
-    );
+    assert!(f
+        .ledger
+        .is_covered(&f.sac, &10_000, &DAY, &Tier::Transcribed));
 }
 
 #[test]
@@ -341,11 +335,9 @@ fn archived_report_is_restored_and_judged_by_its_age() {
     // The host restores the entry and the figure still counts...
     assert!(f.gate.is_open());
     // ...but it is now over 90 days old, so any shorter max_age refuses it.
-    assert_eq!(
-        f.ledger
-            .is_covered(&f.sac, &10_000, &(89 * DAY), &Tier::IssuerSigned),
-        CoverageStatus::Uncovered
-    );
+    assert!(!f
+        .ledger
+        .is_covered(&f.sac, &10_000, &(89 * DAY), &Tier::IssuerSigned));
 }
 
 // ---- the guide ------------------------------------------------------------
