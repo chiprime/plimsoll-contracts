@@ -4,7 +4,6 @@
 
 use soroban_sdk::{contractclient, contracttype, Address, Bytes, BytesN, Env, String, Symbol};
 
-pub mod attestation;
 mod ledger_client;
 pub use ledger_client::is_covered;
 
@@ -44,9 +43,8 @@ pub const MIN_PLAUSIBLE_BPS: u32 = 1;
 /// says more about the reporter than the reserves.
 pub const MAX_PLAUSIBLE_BPS: u32 = 1_000_000;
 
-/// How many reporters one asset may hold unless the registry admin changes
-/// it. The registry stores the setting; the coverage ledger applies it when a
-/// reporter posts a figure for an asset for the first time.
+/// Default cap on how many distinct reporters one asset may hold, set at the
+/// registry and enforced by the coverage ledger.
 pub const DEFAULT_MAX_REPORTERS_PER_ASSET: u32 = 20;
 
 /// What a registered address is allowed to say.
@@ -57,30 +55,6 @@ pub enum Role {
     Auditor = 1,
     Transcriber = 2,
     SupplyPoster = 3,
-    /// A registered watcher may dispute reserve reports.
-    Watcher = 4,
-}
-
-/// Access tier in the reporter registry's role-based access control model.
-///
-/// Three tiers exist in ascending order of privilege:
-/// - `Observer`: may read reporter metadata (including fields not publicly
-///   exposed) but may not post reports or modify registry state.
-/// - `Reporter`: may post supply snapshots or reserve reports to the coverage
-///   ledger according to their `Role`; subsumes Observer.
-/// - `Admin`: may assign and revoke roles; subsumes Reporter.
-///
-/// Every address assigned a role in the registry holds exactly one tier.
-/// Existing entries that were created with `set_reporter` are treated as
-/// `Reporter` tier when queried through `access_tier` — no data migration is
-/// required.
-#[contracttype]
-#[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum RegistryRole {
-    Observer = 1,
-    Reporter = 2,
-    Admin = 3,
 }
 
 /// How much weight a reserve report carries. Ordered: higher is stronger.
@@ -218,16 +192,6 @@ pub struct ReporterInfo {
     pub added_at: u64,
 }
 
-/// A pending reporter registration awaiting confirmation by the reporter
-/// before `expires_at_ledger`.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingReporter {
-    pub role: Role,
-    pub name: String,
-    pub expires_at_ledger: u32,
-}
-
 /// Optional public details a reporter publishes about themselves.
 ///
 /// Kept in its own storage key rather than added to `ReporterInfo`: changing
@@ -243,16 +207,6 @@ pub struct ReporterMetadata {
     /// Hash of the reporter's preferred contact details. The preimage is
     /// never stored on-chain.
     pub contact_hash: Option<Bytes>,
-}
-
-/// One reporter in a reporter-registry `batch_register` call: the arguments
-/// `set_reporter` takes, so a batch is a list of those calls.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ReporterEntry {
-    pub reporter: Address,
-    pub role: Role,
-    pub name: String,
 }
 
 #[contracttype]
@@ -312,19 +266,6 @@ pub struct Coverage {
     pub supply_ledger: u32,
     pub supply_timestamp: u64,
     pub report_as_of: u64,
-}
-
-/// A point-in-time record of an asset's on-chain coverage, appended to the
-/// ring buffer on every supply snapshot or reserve report post.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CoverageSnapshot {
-    pub bps: u32,
-    pub supply: i128,
-    pub reserves: i128,
-    pub tier: Tier,
-    pub ledger: u32,
-    pub timestamp: u64,
 }
 
 /// The ratio a `CoverageStatus::Covered` answer carries.
@@ -426,10 +367,7 @@ pub fn coverage_bps(reserves: i128, supply: i128) -> u32 {
 pub trait RegistryInterface {
     fn role_of(env: Env, reporter: Address) -> Option<Role>;
     fn has_minimum_stake(env: Env, reporter: Address) -> bool;
-
-    /// The registry-level cap on how many reporters one asset may hold.
     fn max_reporters(env: Env) -> u32;
-    fn record_report_outcome(env: Env, ledger: Address, reporter: Address, accepted: bool);
 }
 
 /// The subset of a SEP-41 token that coverage-ledger calls when an asset opts
@@ -452,18 +390,8 @@ pub trait CoverageHookInterface {
 /// The subset of coverage-ledger that consumers call.
 #[contractclient(name = "CoverageLedgerClient")]
 pub trait CoverageLedgerInterface {
-    fn get_supply(env: Env, sac: Address) -> Option<SupplySnapshot>;
-    fn admin(env: Env) -> Address;
     fn coverage(env: Env, sac: Address, min_tier: Tier) -> Option<Coverage>;
     fn is_covered(env: Env, sac: Address, min_bps: u32, max_age: u64, min_tier: Tier) -> bool;
-    fn is_covered_at(
-        env: Env,
-        sac: Address,
-        min_bps: u32,
-        max_age: u64,
-        min_tier: Tier,
-        as_of_ledger: u32,
-    ) -> bool;
     fn coverage_status(
         env: Env,
         sac: Address,

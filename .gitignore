@@ -1,6 +1,4 @@
 /target
-/fuzz/target
-/fuzz/artifacts
 **/test_snapshots
 .stellar/
 *.env

@@ -2,15 +2,12 @@ extern crate std;
 
 use super::*;
 #[allow(unused_imports)]
-use plimsoll_types::RegistryRole;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
     token::StellarAssetClient,
     xdr::ContractEventBody,
-    Address, Bytes, BytesN, Env, Map, String, Symbol, TryFromVal, Val, Vec,
+    Address, Bytes, BytesN, Env, IntoVal, Map, String, Symbol, TryFromVal, Val,
 };
-
-const T0: u64 = 1_700_000_000;
 
 #[allow(dead_code)]
 fn upgrade_fixture_wasm() -> std::vec::Vec<u8> {
@@ -31,7 +28,7 @@ fn upload_upgrade_fixture(env: &Env) -> BytesN<32> {
 fn setup() -> (Env, Address, ReporterRegistryClient<'static>) {
     let env = Env::default();
     env.mock_all_auths();
-    env.ledger().set_timestamp(T0);
+    env.ledger().set_timestamp(1_700_000_000);
     let admin = Address::generate(&env);
     let id = env.register(ReporterRegistry, (admin.clone(),));
     let client = ReporterRegistryClient::new(&env, &id);
@@ -144,57 +141,6 @@ fn revoke_unknown_fails() {
     let who = Address::generate(&env);
     let res = client.try_revoke(&who);
     assert_eq!(res, Err(Ok(RegistryError::ReporterNotFound.into())));
-}
-
-#[test]
-fn batch_deregister_removes_registered_and_skips_unknown() {
-    let (env, _admin, client) = setup();
-    let known = Address::generate(&env);
-    let unknown = Address::generate(&env);
-    client.set_reporter(&known, &Role::Auditor, &String::from_str(&env, "a"));
-
-    let mut addresses = Vec::new(&env);
-    addresses.push_back(known.clone());
-    addresses.push_back(unknown.clone());
-    client.batch_deregister(&addresses);
-
-    assert_eq!(client.role_of(&known), None);
-    assert_eq!(client.role_of(&unknown), None);
-}
-
-#[test]
-fn batch_deregister_emits_event_per_removed_reporter() {
-    let (env, _admin, client) = setup();
-    let first = Address::generate(&env);
-    let second = Address::generate(&env);
-    client.set_reporter(&first, &Role::Auditor, &String::from_str(&env, "a"));
-    client.set_reporter(&second, &Role::Transcriber, &String::from_str(&env, "b"));
-
-    let mut addresses = Vec::new(&env);
-    addresses.push_back(first);
-    addresses.push_back(second);
-    addresses.push_back(Address::generate(&env));
-    client.batch_deregister(&addresses);
-
-    assert_eq!(env.events().all().events().len(), 2);
-}
-
-#[test]
-fn batch_deregister_without_admin_auth_fails() {
-    let env = Env::default();
-    env.mock_all_auths();
-    let admin = Address::generate(&env);
-    let id = env.register(ReporterRegistry, (admin.clone(),));
-    let client = ReporterRegistryClient::new(&env, &id);
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-
-    env.mock_auths(&[]);
-    let mut addresses = Vec::new(&env);
-    addresses.push_back(who.clone());
-    let res = client.try_batch_deregister(&addresses);
-    assert!(res.is_err());
-    assert_eq!(client.role_of(&who), Some(Role::Auditor));
 }
 
 #[test]
@@ -441,158 +387,52 @@ fn transfer_admin_without_new_admin_auth_fails() {
     assert_eq!(client.admin(), admin);
 }
 
-// ---- reporter index -------------------------------------------------------
-
-fn add(env: &Env, client: &ReporterRegistryClient, role: Role) -> Address {
-    let who = Address::generate(env);
-    client.set_reporter(&who, &role, &String::from_str(env, "reporter"));
-    who
-}
-
-// ---- is_reporter_active / set_expiry (issue #92) ---------------------------
-
-#[test]
-fn unknown_reporter_is_not_active() {
-    let (env, _admin, client) = setup();
-    assert!(!client.is_reporter_active(&Address::generate(&env)));
-}
-
-#[test]
-fn reporter_with_no_expiry_is_active() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-    assert!(client.is_reporter_active(&who));
-}
-
-#[test]
-fn reporter_becomes_inactive_at_expiry_timestamp() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-
-    let expires_at = T0 + 1_000;
-    client.set_expiry(&who, &expires_at);
-
-    // Before expiry.
-    assert!(client.is_reporter_active(&who));
-
-    // At the exact expiry second the reporter is no longer active.
-    env.ledger().set_timestamp(expires_at);
-    assert!(!client.is_reporter_active(&who));
-
-    // After expiry.
-    env.ledger().set_timestamp(expires_at + 1);
-    assert!(!client.is_reporter_active(&who));
+fn decode_stake_events(env: &Env, contract: &Address) -> std::vec::Vec<(Address, i128, i128)> {
+    let events = env.events().all().filter_by_contract(contract);
+    let mut out = std::vec::Vec::new();
+    for event in events.events().iter() {
+        let ContractEventBody::V0(body) = &event.body;
+        let topics: std::vec::Vec<Val> = body
+            .topics
+            .iter()
+            .map(|t| Val::try_from_val(env, t).unwrap())
+            .collect();
+        let name = Symbol::try_from_val(env, &topics[0]).unwrap();
+        if name != Symbol::new(env, "stake_changed") {
+            continue;
+        }
+        let reporter = Address::try_from_val(env, &topics[1]).unwrap();
+        let data_val = Val::try_from_val(env, &body.data).unwrap();
+        let data = Map::<Symbol, Val>::try_from_val(env, &data_val).unwrap();
+        let old_stake =
+            i128::try_from_val(env, &data.get(Symbol::new(env, "old_stake")).unwrap()).unwrap();
+        let new_stake =
+            i128::try_from_val(env, &data.get(Symbol::new(env, "new_stake")).unwrap()).unwrap();
+        out.push((reporter, old_stake, new_stake));
+    }
+    out
 }
 
 #[test]
-fn expiry_one_ledger_in_the_past_makes_reporter_inactive() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Transcriber, &String::from_str(&env, "t"));
+fn top_up_and_reduce_stake_emit_stake_changed() {
+    let (env, admin, client) = setup();
+    let reporter = Address::generate(&env);
+    assert_eq!(client.stake_of(&reporter), 0);
 
-    // Set expiry to one ledger-worth of seconds (5 s) before the current timestamp.
-    let past_expiry = T0 - 5;
-    client.set_expiry(&who, &past_expiry);
+    client.set_reporter(&reporter, &Role::Auditor, &String::from_str(&env, "Acme"));
 
-    // The reporter's expiry is in the past: they must be inactive.
-    assert!(!client.is_reporter_active(&who));
-}
-
-// ---- post-expiry grace period (issue #140) --------------------------------
-
-#[test]
-fn reporter_status_is_active_without_an_expiry() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-    assert_eq!(client.reporter_status(&who), ReporterStatus::Active);
-    assert_eq!(client.reporter_grace_ledgers(&who), 0);
-}
-
-#[test]
-fn reporter_status_of_an_unknown_reporter_is_inactive() {
-    let (env, _admin, client) = setup();
+    assert_eq!(client.top_up_stake(&reporter, &500), 500);
+    assert_eq!(env.auths()[0].0, admin);
     assert_eq!(
-        client.reporter_status(&Address::generate(&env)),
-        ReporterStatus::Inactive
+        decode_stake_events(&env, &client.address),
+        std::vec![(reporter.clone(), 0, 500)]
     );
-}
+    assert_eq!(client.stake_of(&reporter), 500);
 
-#[test]
-fn an_expired_reporter_without_grace_goes_straight_to_inactive() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-    let expires_at = T0 + 1_000;
-    client.set_expiry(&who, &expires_at);
-
-    env.ledger().set_timestamp(expires_at);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
-    assert!(!client.is_reporter_active(&who));
-}
-
-#[test]
-fn reporter_stays_active_through_its_grace_window_then_lapses() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-    let expires_at = T0 + 1_000;
-    client.set_expiry(&who, &expires_at);
-    // Two ledgers of grace, five seconds each.
-    client.set_reporter_grace_ledgers(&who, &2);
-    assert_eq!(client.reporter_grace_ledgers(&who), 2);
-
-    env.ledger().set_timestamp(expires_at - 1);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::Active);
-    assert!(client.is_reporter_active(&who));
-
-    // The expiry itself opens the grace window rather than locking the
-    // reporter out.
-    env.ledger().set_timestamp(expires_at);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
-    assert!(client.is_reporter_active(&who));
-
-    env.ledger().set_timestamp(expires_at + 9);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
-    assert!(client.is_reporter_active(&who));
-
-    env.ledger().set_timestamp(expires_at + 10);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
-    assert!(!client.is_reporter_active(&who));
-}
-
-#[test]
-fn clearing_the_grace_window_makes_the_expiry_bite_again() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
-    let expires_at = T0 + 1_000;
-    client.set_expiry(&who, &expires_at);
-    client.set_reporter_grace_ledgers(&who, &2);
-
-    env.ledger().set_timestamp(expires_at);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
-
-    client.set_reporter_grace_ledgers(&who, &0);
-    assert_eq!(client.reporter_grace_ledgers(&who), 0);
-    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
-}
-
-#[test]
-fn a_suspended_reporter_is_inactive_even_inside_its_grace_window() {
-    let (env, _admin, client) = setup();
-    let who = Address::generate(&env);
-    client.set_reporter(&who, &Role::Transcriber, &String::from_str(&env, "t"));
-    client.set_reporter_grace_ledgers(&who, &100);
-    client.set_expiry(&who, &(T0 + 1_000));
-    client.set_inactivity_policy(&500, &0);
-
-    env.ledger().set_timestamp(T0 + 1_000);
+    assert_eq!(client.top_up_stake(&reporter, &300), 800);
     assert_eq!(
-        client.check_reporter_inactivity(&who),
-        InactivityStatus::Suspended
+        decode_stake_events(&env, &client.address),
+        std::vec![(reporter.clone(), 500, 800)]
     );
     assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
 }
@@ -644,10 +484,37 @@ fn revoked_reporter_is_not_active_even_with_future_expiry() {
 
 // ---- access tier / RBAC (#84) ---------------------------------------------
 
-#[test]
-fn access_tier_none_for_unknown_address() {
-    let (env, _admin, client) = setup();
-    assert_eq!(client.access_tier(&Address::generate(&env)), None);
+    assert_eq!(
+        client.try_top_up_stake(&reporter, &0),
+        Err(Ok(RegistryError::InvalidStakeAmount.into()))
+    );
+    assert_eq!(
+        client.try_top_up_stake(&reporter, &-10),
+        Err(Ok(RegistryError::InvalidStakeAmount.into()))
+    );
+    assert_eq!(
+        client.try_reduce_stake(&reporter, &0),
+        Err(Ok(RegistryError::InvalidStakeAmount.into()))
+    );
+    assert_eq!(
+        client.try_reduce_stake(&reporter, &-5),
+        Err(Ok(RegistryError::InvalidStakeAmount.into()))
+    );
+    assert_eq!(
+        client.try_reduce_stake(&reporter, &1),
+        Err(Ok(RegistryError::InsufficientStake.into()))
+    );
+
+    client.top_up_stake(&reporter, &100);
+    assert_eq!(
+        client.try_reduce_stake(&reporter, &101),
+        Err(Ok(RegistryError::InsufficientStake.into()))
+    );
+    assert_eq!(
+        client.try_top_up_stake(&reporter, &i128::MAX),
+        Err(Ok(RegistryError::InvalidStakeAmount.into()))
+    );
+    assert_eq!(client.stake_of(&reporter), 100);
 }
 
 #[test]
@@ -714,7 +581,20 @@ fn assign_role_requires_admin_auth() {
     assert_eq!(client.access_tier(&who), None);
 }
 
-// ---- the per-asset reporter cap (#109) -----------------------------------
+#[test]
+fn revoke_clears_stake_and_emits_stake_changed() {
+    let (env, _admin, client) = setup();
+    let reporter = Address::generate(&env);
+    client.set_reporter(&reporter, &Role::Auditor, &String::from_str(&env, "Acme"));
+    client.top_up_stake(&reporter, &250);
+
+    client.revoke(&reporter);
+    assert_eq!(
+        decode_stake_events(&env, &client.address),
+        std::vec![(reporter.clone(), 250, 0)]
+    );
+    assert_eq!(client.stake_of(&reporter), 0);
+}
 
 #[test]
 fn max_reporters_defaults_to_twenty() {
@@ -724,37 +604,37 @@ fn max_reporters_defaults_to_twenty() {
 }
 
 #[test]
-fn set_max_reporters_changes_the_cap() {
-    let (env, admin, client) = setup();
-    client.set_max_reporters(&3);
-
-    assert_eq!(env.auths()[0].0, admin);
-    assert_eq!(client.max_reporters(), 3);
-}
-
-#[test]
-fn set_max_reporters_emits_event() {
+fn set_max_reporters_changes_the_cap_and_emits_event() {
     let (env, _admin, client) = setup();
-    client.set_max_reporters(&7);
-    assert_eq!(env.events().all().events().len(), 1);
+    client.set_max_reporters(&3);
+    let events = env.events().all().filter_by_contract(&client.address);
+    assert_eq!(events.events().len(), 1);
+    assert_eq!(client.max_reporters(), 3);
 }
 
 #[test]
 fn set_max_reporters_rejects_zero() {
     let (_env, _admin, client) = setup();
-    let res = client.try_set_max_reporters(&0);
-    assert_eq!(res, Err(Ok(RegistryError::InvalidMaxReporters.into())));
-    // The refused call left the default in force.
+    assert_eq!(
+        client.try_set_max_reporters(&0),
+        Err(Ok(RegistryError::InvalidMaxReporters.into()))
+    );
     assert_eq!(client.max_reporters(), DEFAULT_MAX_REPORTERS_PER_ASSET);
 }
 
 #[test]
 fn set_max_reporters_requires_admin_auth() {
-    let env = Env::default();
-    let admin = Address::generate(&env);
-    let id = env.register(ReporterRegistry, (admin,));
-    let client = ReporterRegistryClient::new(&env, &id);
-
+    let (env, _admin, client) = setup();
+    let attacker = Address::generate(&env);
+    env.mock_auths(&[MockAuth {
+        address: &attacker,
+        invoke: &MockAuthInvoke {
+            contract: &client.address,
+            fn_name: "set_max_reporters",
+            args: (5u32,).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
     assert!(client.try_set_max_reporters(&5).is_err());
     assert_eq!(client.max_reporters(), DEFAULT_MAX_REPORTERS_PER_ASSET);
 }

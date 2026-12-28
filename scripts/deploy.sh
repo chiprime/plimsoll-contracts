@@ -118,10 +118,8 @@ if [ -n "$ASSET_SAC" ]; then
   echo "==> deploy covered-vault ($ASSET_SAC, $MIN_BPS bps, $MAX_AGE s, tier $MIN_TIER)"
   VAULT=$(stellar contract deploy --wasm "$WASM_DIR/covered_vault.wasm" \
     --source "$ADMIN_IDENTITY" "${NETWORK_ARGS[@]}" -- \
-    --admin "$ADMIN" --ledger "$LEDGER" --asset "$ASSET_SAC" \
-    --min_bps "$MIN_BPS" --max_age "$MAX_AGE" --min_tier "$MIN_TIER" \
-    --approver "${APPROVER:-$ADMIN}" \
-    --large_withdrawal_threshold "$LARGE_WITHDRAWAL_THRESHOLD")
+    --ledger "$LEDGER" --asset "$ASSET_SAC" --min_bps "$MIN_BPS" \
+    --max_age "$MAX_AGE" --min_tier "$MIN_TIER")
   echo "vault    $VAULT"
 fi
 

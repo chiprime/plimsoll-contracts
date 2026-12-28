@@ -53,63 +53,7 @@
         "<account>"
       ],
       "data": {
-        "amount": 400000000,
-        "balance_after": 390000000
-      }
-    },
-    {
-      "name": "reserve_snapshot_recorded",
-      "topics": [
-        "reserve_snapshot_recorded",
-        "<contract>"
-      ],
-      "data": {
-        "ledger": 1000,
-        "total_reserves": 390000000
-      }
-    },
-    {
-      "name": "fee_charged",
-      "topics": [
-        "fee_charged",
-        "<account>",
-        "<account>"
-      ],
-      "data": {
-        "fee": 10000000,
-        "net": 390000000
-      }
-    },
-    {
-      "name": "reserve_snapshot_recorded",
-      "topics": [
-        "reserve_snapshot_recorded",
-        "<contract>"
-      ],
-      "data": {
-        "ledger": 1000,
-        "total_reserves": 390000000
-      }
-    },
-    {
-      "name": "reserve_approval_changed",
-      "topics": [
-        "reserve_approval_changed",
-        "<contract>"
-      ],
-      "data": {
-        "approved": "False"
-      }
-    },
-    {
-      "name": "withdrawal_queued",
-      "topics": [
-        "withdrawal_queued",
-        "<account>"
-      ],
-      "data": {
-        "amount": 100000000,
-        "available_at": 1700000000
+        "amount": 400000000
       }
     },
     {
@@ -119,76 +63,38 @@
         "<account>"
       ],
       "data": {
-        "amount": 100000000,
-        "balance_after": 290000000
+        "amount": 100000000
       }
     },
     {
-      "name": "reserve_snapshot_recorded",
+      "name": "alert_threshold_updated",
       "topics": [
-        "reserve_snapshot_recorded",
-        "<contract>"
+        "alert_threshold_updated"
       ],
       "data": {
-        "ledger": 1000,
-        "total_reserves": 290000000
+        "new_threshold_bps": 10001,
+        "old_threshold_bps": 0
       }
     },
     {
-      "name": "vault_admin_proposed",
+      "name": "deposited",
       "topics": [
-        "vault_admin_proposed",
+        "deposited",
         "<account>"
       ],
-      "data": {}
-    },
-    {
-      "name": "vault_admin_transferred",
-      "topics": [
-        "vault_admin_transferred",
-        "<account>",
-        "<account>"
-      ],
-      "data": {}
-    },
-    {
-      "name": "coverage_floor_updated",
-      "topics": [
-        "coverage_floor_updated"
-      ],
       "data": {
-        "new_floor_bps": 10500,
-        "old_floor_bps": 10000
+        "amount": 100000000
       }
     },
     {
-      "name": "asset_at_risk",
+      "name": "coverage_alert",
       "topics": [
-        "asset_at_risk",
+        "coverage_alert",
         "<contract>"
       ],
       "data": {
-        "bps": 10000
-      }
-    },
-    {
-      "name": "coverage_floor_updated",
-      "topics": [
-        "coverage_floor_updated"
-      ],
-      "data": {
-        "new_floor_bps": 9000,
-        "old_floor_bps": 10500
-      }
-    },
-    {
-      "name": "asset_recovered",
-      "topics": [
-        "asset_recovered",
-        "<contract>"
-      ],
-      "data": {
-        "bps": 10000
+        "bps": 10000,
+        "threshold_bps": 10001
       }
     }
   ]

@@ -169,27 +169,6 @@ fn list_asset_rejects_account_address() {
 }
 
 #[test]
-fn asset_count_is_zero_on_a_fresh_ledger() {
-    let f = setup();
-    assert_eq!(f.ledger.asset_count(), 0);
-}
-
-#[test]
-fn asset_count_increments_per_listed_asset() {
-    let f = setup();
-    f.ledger.list_asset(&f.sac, &None);
-    assert_eq!(f.ledger.asset_count(), 1);
-
-    let second_admin = Address::generate(&f.env);
-    let second_sac = f
-        .env
-        .register_stellar_asset_contract_v2(second_admin)
-        .address();
-    f.ledger.list_asset(&second_sac, &None);
-    assert_eq!(f.ledger.asset_count(), 2);
-}
-
-#[test]
 fn parse_rejects_native_and_malformed() {
     let env = Env::default();
     assert!(parse_sac_name(&env, &String::from_str(&env, "native")).is_none());
@@ -905,7 +884,7 @@ fn is_covered_checks_ratio_age_and_tier() {
         .ledger
         .is_covered(&f.sac, &10_000, &day, &Tier::AuditorSigned));
 
-    // Two days later both inputs are stale (no grace set → Uncovered).
+    // Two days later both inputs are stale.
     f.env.ledger().set_timestamp(T0 + 2 * day);
     assert!(!f
         .ledger
@@ -918,82 +897,6 @@ fn is_covered_checks_ratio_age_and_tier() {
 /// is_covered uses `bps >= min_bps` (inclusive boundary).
 /// An asset whose coverage ratio equals min_bps exactly must return true,
 /// and one bps below must return false. See SPEC.md "is_covered" rules.
-#[test]
-fn is_covered_at_filters_figures_by_posting_ledger() {
-    let f = listed();
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &990, &hash(&f.env, 1));
-    f.env.ledger().set_sequence_number(1_010);
-    f.ledger.post_reserve(
-        &f.issuer,
-        &f.sac,
-        &(100 * UNIT),
-        &T0,
-        &hash(&f.env, 2),
-        &uri(&f.env),
-    );
-
-    assert!(!f
-        .ledger
-        .is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_000,));
-    assert!(f
-        .ledger
-        .is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_010,));
-}
-
-#[test]
-fn is_covered_at_cannot_reconstruct_replaced_reports() {
-    let f = listed();
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &990, &hash(&f.env, 1));
-    f.ledger.post_reserve(
-        &f.issuer,
-        &f.sac,
-        &(100 * UNIT),
-        &T0,
-        &hash(&f.env, 2),
-        &uri(&f.env),
-    );
-    assert!(f
-        .ledger
-        .is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_000,));
-
-    f.env.ledger().set_sequence_number(1_010);
-    f.env.ledger().set_timestamp(T0 + 50);
-    f.ledger.post_reserve(
-        &f.issuer,
-        &f.sac,
-        &(100 * UNIT),
-        &(T0 + 50),
-        &hash(&f.env, 3),
-        &uri(&f.env),
-    );
-    assert!(!f
-        .ledger
-        .is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_005,));
-}
-
-#[test]
-fn is_covered_at_rejects_a_future_ledger() {
-    let f = listed();
-    assert_eq!(
-        f.ledger
-            .try_is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_001),
-        Err(Ok(LedgerError::FutureLedger.into()))
-    );
-}
-
-#[test]
-fn is_covered_at_propagates_pause() {
-    let f = listed();
-    f.ledger.pause();
-    assert_eq!(
-        f.ledger
-            .try_is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_000,),
-        Err(Ok(LedgerError::Paused.into()))
-    );
-}
-
 #[test]
 fn is_covered_exact_bps_boundary_is_inclusive() {
     let f = listed();
@@ -3371,59 +3274,6 @@ fn unpause_requires_the_admin() {
 }
 
 #[test]
-fn pause_blocks_post_report_from_all_callers() {
-    let f = listed();
-    // Post supply and reserve so the asset has data, then pause.
-    let _seq = f.env.ledger().sequence();
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &990, &hash(&f.env, 1));
-    f.ledger.post_reserve(
-        &f.issuer,
-        &f.sac,
-        &(100 * UNIT),
-        &T0,
-        &hash(&f.env, 2),
-        &uri(&f.env),
-    );
-    f.ledger.pause();
-
-    // Admin cannot post after pause.
-    assert_eq!(
-        f.ledger
-            .try_post_reserve(&f.admin, &f.sac, &UNIT, &T0, &hash(&f.env, 1), &uri(&f.env)),
-        Err(Ok(LedgerError::Paused.into()))
-    );
-
-    // Reporter cannot post after pause.
-    assert_eq!(
-        f.ledger.try_post_reserve(
-            &f.auditor,
-            &f.sac,
-            &UNIT,
-            &T0,
-            &hash(&f.env, 1),
-            &uri(&f.env)
-        ),
-        Err(Ok(LedgerError::Paused.into()))
-    );
-
-    // Random address cannot post after pause.
-    let random = Address::generate(&f.env);
-    assert_eq!(
-        f.ledger
-            .try_post_reserve(&random, &f.sac, &UNIT, &T0, &hash(&f.env, 1), &uri(&f.env)),
-        Err(Ok(LedgerError::Paused.into()))
-    );
-
-    // is_covered returns Paused status.
-    assert_eq!(
-        f.ledger
-            .try_is_covered(&f.sac, &10_000, &86_400, &Tier::Transcribed),
-        Err(Ok(LedgerError::Paused.into()))
-    );
-}
-
-#[test]
 fn a_paused_ledger_records_neither_supply_nor_reserves() {
     let f = listed();
     f.ledger.pause();
@@ -3679,120 +3529,6 @@ fn enable_native_supply_requires_a_listed_asset() {
     assert_eq!(
         f.ledger.try_enable_native_supply(&f.sac, &f.sac),
         Err(Ok(LedgerError::AssetNotListed.into()))
-    );
-}
-
-#[test]
-fn non_watcher_cannot_dispute() {
-    let f = listed();
-    post(&f, &f.auditor, UNIT, T0);
-    // f.auditor has Role::Auditor, not Watcher.
-    let res = f.ledger.try_dispute_report(&f.auditor, &f.sac, &T0);
-    assert_eq!(res, Err(Ok(LedgerError::NotAWatcher.into())));
-}
-
-#[test]
-fn duplicate_dispute_fails() {
-    let f = listed();
-    post(&f, &f.auditor, UNIT, T0);
-    let watcher = register_watcher(&f);
-    f.ledger.dispute_report(&watcher, &f.sac, &T0);
-    let res = f.ledger.try_dispute_report(&watcher, &f.sac, &T0);
-    assert_eq!(res, Err(Ok(LedgerError::AlreadyDisputed.into())));
-}
-
-#[test]
-fn admin_resolve_clears_the_dispute() {
-    let f = listed();
-    supply(&f, 100 * UNIT);
-    post(&f, &f.auditor, 100 * UNIT, T0 - 60);
-    let watcher = register_watcher(&f);
-    f.ledger.dispute_report(&watcher, &f.sac, &(T0 - 60));
-
-    // Frozen.
-    assert_eq!(f.ledger.coverage(&f.sac, &Tier::AuditorSigned), None);
-
-    // Admin resolves early.
-    f.ledger.resolve_dispute(&f.sac, &(T0 - 60));
-    assert_eq!(f.ledger.get_dispute_status(&f.sac, &(T0 - 60)), None);
-    // Report counts again.
-    assert!(f.ledger.coverage(&f.sac, &Tier::AuditorSigned).is_some());
-}
-
-#[test]
-fn resolve_nonexistent_dispute_fails() {
-    let f = listed();
-    let res = f.ledger.try_resolve_dispute(&f.sac, &T0);
-    assert_eq!(res, Err(Ok(LedgerError::DisputeNotFound.into())));
-}
-
-#[test]
-fn dispute_on_unlisted_asset_fails() {
-    let f = setup();
-    let watcher = register_watcher(&f);
-    let res = f.ledger.try_dispute_report(&watcher, &f.sac, &T0);
-    assert_eq!(res, Err(Ok(LedgerError::AssetNotListed.into())));
-}
-
-#[test]
-fn set_and_get_dispute_hold() {
-    let f = setup();
-    assert_eq!(f.ledger.get_dispute_hold(), DEFAULT_DISPUTE_HOLD_LEDGERS);
-    f.ledger.set_dispute_hold(&500);
-    assert_eq!(f.ledger.get_dispute_hold(), 500);
-}
-
-#[test]
-fn custom_dispute_hold_is_applied() {
-    let f = listed();
-    supply(&f, 100 * UNIT);
-    post(&f, &f.auditor, 100 * UNIT, T0);
-    let watcher = register_watcher(&f);
-    f.ledger.set_dispute_hold(&100);
-    f.ledger.dispute_report(&watcher, &f.sac, &T0);
-    let record = f.ledger.get_dispute_status(&f.sac, &T0).unwrap();
-    assert_eq!(record.hold_until_ledger, 1_000 + 100);
-}
-
-#[test]
-fn dispute_emits_event() {
-    let f = listed();
-    post(&f, &f.auditor, UNIT, T0);
-    let watcher = register_watcher(&f);
-    f.ledger.dispute_report(&watcher, &f.sac, &T0);
-    assert!(!f.env.events().all().events().is_empty());
-}
-
-#[test]
-fn resolve_emits_event() {
-    let f = listed();
-    post(&f, &f.auditor, UNIT, T0);
-    let watcher = register_watcher(&f);
-    f.ledger.dispute_report(&watcher, &f.sac, &T0);
-    f.ledger.resolve_dispute(&f.sac, &T0);
-    assert!(!f.env.events().all().events().is_empty());
-}
-
-#[test]
-fn post_report_stays_within_its_resource_budget() {
-    let f = listed();
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &990, &hash(&f.env, 1));
-    assert_within_budget(
-        &f,
-        "post_reserve",
-        POST_RESERVE_MAX_CPU_INSTRUCTIONS,
-        POST_RESERVE_MAX_MEMORY_BYTES,
-        || {
-            f.ledger.post_reserve(
-                &f.auditor,
-                &f.sac,
-                &(100 * UNIT),
-                &T0,
-                &hash(&f.env, 2),
-                &uri(&f.env),
-            );
-        },
     );
 }
 
@@ -4381,177 +4117,13 @@ fn get_all_latest_reports_pages_with_a_cursor() {
     post(&f, &f.auditor, 100 * UNIT, T0 - 300);
     post(&f, &f.issuer, 100 * UNIT, T0 - 200);
     f.ledger.post_reserve(
-        &f.transcriber,
-        &other,
-        &UNIT,
-        &(T0 - 100),
-        &hash(&f.env, 4),
-        &uri(&f.env),
-    );
-    f.ledger.post_reserve(
-        &f.auditor,
-        &other,
-        &UNIT,
-        &(T0 - 50),
-        &hash(&f.env, 4),
-        &uri(&f.env),
-    );
-
-    let all = f.ledger.get_all_latest_reports(&None, &10);
-    assert_eq!(all.len(), 4);
-
-    let first = f.ledger.get_all_latest_reports(&None, &3);
-    let second = f.ledger.get_all_latest_reports(&Some(3), &3);
-    assert_eq!(first.len(), 3);
-    assert_eq!(second.len(), 1);
-    for i in 0..3 {
-        assert_eq!(first.get(i).unwrap(), all.get(i).unwrap());
-    }
-    assert_eq!(second.get(0).unwrap(), all.get(3).unwrap());
-
-    // The explicit zero cursor is the default, and a zero limit is empty.
-    assert_eq!(f.ledger.get_all_latest_reports(&Some(0), &3), first);
-    assert!(f.ledger.get_all_latest_reports(&None, &0).is_empty());
-    assert!(f.ledger.get_all_latest_reports(&Some(4), &3).is_empty());
-    assert!(f.ledger.get_all_latest_reports(&Some(99), &3).is_empty());
-}
-
-#[test]
-fn get_all_latest_reports_caps_a_page_at_fifty() {
-    let f = setup();
-    let auditors: std::vec::Vec<Address> =
-        (0..4).map(|_| add_reporter(&f, Role::Auditor)).collect();
-    let transcribers: std::vec::Vec<Address> = (0..4)
-        .map(|_| add_reporter(&f, Role::Transcriber))
-        .collect();
-
-    // Six assets, each with four auditors, the issuer and four transcribers:
-    // 54 pairs, more than one page may carry.
-    for _ in 0..6 {
-        let handle = f
-            .env
-            .register_stellar_asset_contract_v2(Address::generate(&f.env));
-        let sac = handle.address();
-        let issuer = handle.issuer().address();
-        f.ledger.list_asset(&sac, &None);
-        for (i, who) in auditors.iter().enumerate() {
-            f.ledger.post_reserve(
-                who,
-                &sac,
-                &UNIT,
-                &(T0 - 1_000 + i as u64),
-                &hash(&f.env, 4),
-                &uri(&f.env),
-            );
-        }
-        f.ledger.post_reserve(
-            &issuer,
-            &sac,
-            &UNIT,
-            &(T0 - 900),
-            &hash(&f.env, 4),
-            &uri(&f.env),
-        );
-        for (i, who) in transcribers.iter().enumerate() {
-            f.ledger.post_reserve(
-                who,
-                &sac,
-                &UNIT,
-                &(T0 - 800 + i as u64),
-                &hash(&f.env, 4),
-                &uri(&f.env),
-            );
-        }
-    }
-
-    let first = f.ledger.get_all_latest_reports(&None, &1_000);
-    assert_eq!(first.len(), MAX_PAIRS_PER_CALL);
-
-    let mut total = 0u32;
-    let mut cursor: Option<u32> = None;
-    loop {
-        let page = f.ledger.get_all_latest_reports(&cursor, &1_000);
-        assert!(page.len() <= MAX_PAIRS_PER_CALL);
-        if page.is_empty() {
-            break;
-        }
-        total += page.len();
-        cursor = Some(total);
-    }
-    assert_eq!(total, 54);
-}
-
-// ---- historical_coverage_bps (#164) ---------------------------------------
-
-/// The ratio the ledger reports for `f.sac` at `as_of_ledger`.
-fn hist(f: &Fixture, max_age: u32, as_of_ledger: u32) -> Option<u128> {
-    f.ledger
-        .historical_coverage_bps(&f.sac, &max_age, &as_of_ledger)
-}
-
-#[test]
-fn historical_coverage_bps_is_none_until_both_sides_are_posted() {
-    let f = listed();
-    assert_eq!(hist(&f, u32::MAX, 1_000), None);
-    supply(&f, 100 * UNIT);
-    // A supply figure on its own is not coverage.
-    assert_eq!(hist(&f, u32::MAX, 1_000), None);
-    post(&f, &f.auditor, 100 * UNIT, T0 - 100);
-    assert_eq!(hist(&f, u32::MAX, 1_000), Some(10_000));
-}
-
-#[test]
-fn historical_coverage_bps_answers_a_past_ledger() {
-    let f = listed();
-    supply(&f, 400 * UNIT);
-    post(&f, &f.auditor, 100 * UNIT, T0 - 300);
-    assert_eq!(hist(&f, u32::MAX, 1_000), Some(2_500));
-
-    f.env.ledger().set_sequence_number(1_050);
-    f.env.ledger().set_timestamp(T0 + 50);
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &1_040, &hash(&f.env, 1));
-
-    // The 400 * UNIT snapshot was replaced, and the ledger keeps only the
-    // latest, so a ledger between the two posts has no supply figure to read.
-    assert_eq!(hist(&f, u32::MAX, 1_049), None);
-    assert_eq!(hist(&f, u32::MAX, 1_050), Some(10_000));
-    // At the newest figures the replay agrees with the live answer.
-    assert_eq!(
-        f.ledger.coverage(&f.sac, &Tier::Transcribed).unwrap().bps,
-        10_000
-    );
-}
-
-// ---- get_coverage_snapshot (#107) -----------------------------------------
-
-#[test]
-fn coverage_snapshot_matches_coverage_at_its_posting_ledger() {
-    let f = listed();
-    f.ledger
-        .post_supply(&f.poster, &f.sac, &(100 * UNIT), &990, &hash(&f.env, 1));
-    f.ledger.post_reserve(
-        &f.issuer,
+        reporter,
         &f.sac,
-        &(100 * UNIT),
-        &T0,
-        &hash(&f.env, 2),
+        &(1_000 * UNIT),
+        &as_of,
+        &hash(&f.env, byte),
         &uri(&f.env),
-    );
-
-    let snapshot = f.ledger.get_coverage_snapshot(&f.sac, &1_000).unwrap();
-    assert_eq!(snapshot.bps, 10_000);
-    assert_eq!(snapshot.supply, 100 * UNIT);
-    assert_eq!(snapshot.reserves, 100 * UNIT);
-    assert_eq!(snapshot.tier, Tier::IssuerSigned);
-    assert_eq!(snapshot.supply_ledger, 990);
-    assert_eq!(snapshot.supply_timestamp, T0);
-    assert_eq!(snapshot.report_as_of, T0);
-    // The same figures `coverage` reports now, since nothing has moved since.
-    assert_eq!(
-        f.ledger.coverage(&f.sac, &Tier::Transcribed),
-        Some(snapshot)
-    );
+    )
 }
 
 #[test]

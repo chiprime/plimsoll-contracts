@@ -122,9 +122,8 @@ entry order.
 | data | `doc_uri` | `String` (at most 256 characters) |
 
 The tier is a topic, so a reader can subscribe to auditor-signed reports alone.
-The contract decides the tier from who signed: the asset's own issuer account
-or the delegate it appointed, a registered auditor, or a registered
-transcriber. `as_of` is the date the
+The contract decides the tier from who signed: the asset's own issuer account,
+a registered auditor, or a registered transcriber. `as_of` is the date the
 reserve figure describes, which is what freshness is judged on; the ledger
 timestamp when it was posted is stored on chain as `posted_at` but is not in the
 event.
@@ -134,46 +133,6 @@ Testnet, issuer-signed, 10,200,000 PUSD as of 2026-10-05:
 Auditor-signed, 10,150,000 as of 2026-10-04:
 [`b434db8d…`](https://stellar.expert/explorer/testnet/tx/b434db8d240502176ef22f066a1d16ad3e9a4e9c35a283d0e2837bede3a811ce).
 
-### `reserve_delta_posted`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reserve_delta_posted` | `Symbol` |
-| topic 1 | `sac` | `Address` (contract) |
-| topic 2 | `tier` | `Tier` (`u32`) |
-| data | `delta` | `i128` (signed) |
-| data | `amount_after` | `i128` |
-| data | `reporter` | `Address` (account) |
-| data | `as_of` | `u64` |
-
-Raised by `post_reserve_delta` immediately after the `reserve_posted` event
-carrying the resulting full figure. Indexers that only track figures can
-ignore it; it records that the reporter submitted a change, and how large.
-No testnet example yet.
-
-### `issuer_delegate_set`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `issuer_delegate_set` | `Symbol` |
-| topic 1 | `sac` | `Address` (contract) |
-| data | `delegate` | `Address` |
-
-Raised by `set_issuer_delegate` with `Some(delegate)`, which the asset's
-issuer must authorise. From then on `delegate` posts at `IssuerSigned` for
-`sac`, and a previous delegate's issuer-signed figures stop counting. No
-testnet example yet.
-
-### `issuer_delegate_cleared`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `issuer_delegate_cleared` | `Symbol` |
-| topic 1 | `sac` | `Address` (contract) |
-
-Raised by `set_issuer_delegate` with `None`. The cleared delegate can no longer
-post for `sac`, and its issuer-signed figures stop counting. No testnet example
-yet.
 ### `reserve_retracted`
 
 | | Name | Type |
@@ -188,6 +147,33 @@ Raised after the reporter's latest report at the resolved tier is removed.
 The reporter must be the one who posted that report. Events retain the
 retracted report's identity and effective date for off-chain history; the next
 qualifying report, if any, becomes eligible for coverage.
+
+### `report_proof_attached`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `report_proof_attached` | `Symbol` |
+| topic 1 | `sac` | `Address` (contract) |
+| topic 2 | `tier` | `Tier` (`u32`) |
+| data | `reporter` | `Address` (account) |
+| data | `proof_hash` | `BytesN<32>` |
+
+Raised by `post_reserve_with_proof` or `set_report_proof` after the Merkle root
+of reserve evidence is stored for that reporter's report.
+
+### `report_challenged`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `report_challenged` | `Symbol` |
+| topic 1 | `sac` | `Address` (contract) |
+| topic 2 | `tier` | `Tier` (`u32`) |
+| data | `reporter` | `Address` (account) |
+| data | `challenger` | `Address` (account) |
+| data | `challenged_at` | `u64` |
+
+Raised by a third party's `challenge_report` against a stale report. The report
+stops counting until its reporter posts a newer figure or retracts it.
 
 ### `admin_transferred`
 
@@ -335,6 +321,16 @@ No data map. Raised by `cancel_upgrade`, which clears the pending proposal.
 
 `CCZCBR7MGSW5LGIEUQR5TU5Z7JQWBDEESB3RGPTRPMCBUMOISRPY7GOB` on testnet.
 
+### `max_reporters_set`
+
+| | Name | Type |
+| --- | --- | --- |
+| topic 0 | `max_reporters_set` | `Symbol` |
+| data | `max` | `u32` |
+
+Raised by the admin's `set_max_reporters`, which changes the per-asset reporter
+cap enforced by the coverage ledger.
+
 ### `reporter_set`
 
 | | Name | Type |
@@ -346,9 +342,6 @@ No data map. Raised by `cancel_upgrade`, which clears the pending proposal.
 
 Raised both when a reporter is first registered and when its role or name
 changes, so a reader should treat it as an upsert keyed on `reporter`.
-`set_reporter` raises one; `batch_register` raises one per entry, in entry
-order, so a reader sees the same events whether the admin onboarded reporters
-one at a time or in one transaction.
 
 Testnet: the indexer's supply poster was registered in
 [`f4681dc3…`](https://stellar.expert/explorer/testnet/tx/f4681dc3ea065f770a1e715f1f43ae08171e40ef9cb6228c791d12c45a5b1c34)
@@ -431,41 +424,6 @@ the window only governs what `get_reporter_score` computes. See
 Raised by `set_stake_requirement` whenever the admin changes the XLM SAC or
 minimum balance. Consumers should treat the event as the latest configured
 balance requirement; it does not represent XLM held by the registry.
-### `reporter_registration_proposed`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_registration_proposed` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-| data | `role` | `Role` (`u32`) |
-| data | `name` | `String` |
-| data | `expires_at_ledger` | `u32` |
-
-Raised by `register_reporter` when the admin creates a pending reporter entry.
-The reporter is not active until `confirm_registration` is called before
-`expires_at_ledger`.
-
-### `reporter_registration_confirmed`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_registration_confirmed` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-| data | `role` | `Role` (`u32`) |
-| data | `name` | `String` |
-
-Raised by `confirm_registration` when the reporter accepts their pending
-registration within the confirmation window.
-
-### `reporter_registration_expired`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_registration_expired` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-
-No data map. Raised by `cleanup_expired_registration` when an expired pending
-entry is removed.
 
 ### `reporter_metadata_updated`
 
@@ -585,100 +543,6 @@ before receipts existed, `amount` can differ from the change in stake.
 Raised after `stake_changed` by `reduce_stake`, and by `revoke` and
 `batch_deregister` with `balance = 0` when the reporter held receipts.
 
-### `max_reporters_set`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `max_reporters_set` | `Symbol` |
-| topic 1 | `max` | `u32` |
-
-No data map. Raised by `set_max_reporters` with the new registry-level cap on
-how many reporters one asset may hold. The cap itself is a view: read
-`max_reporters()` for the value in force, including the default of 20 that no
-event reports.
-### `dispute_quorum_set`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `dispute_quorum_set` | `Symbol` |
-| data | `quorum` | `u32` |
-
-Raised by `set_dispute_quorum` when the admin updates the number of distinct
-watchers required to reject a disputed report.
-
-### `report_disputed`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `report_disputed` | `Symbol` |
-| topic 1 | `report_id` | `BytesN<32>` |
-| data | `watcher` | `Address` |
-| data | `dispute_count` | `u32` |
-
-Raised by `dispute_report` whenever a watcher records a new dispute against
-`report_id`.
-
-### `report_rejected`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `report_rejected` | `Symbol` |
-| topic 1 | `report_id` | `BytesN<32>` |
-| data | `dispute_count` | `u32` |
-
-Raised by `dispute_report` immediately after `report_disputed` when
-`dispute_count` reaches `dispute_quorum`.
-
-### `inactivity_policy_set`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `inactivity_policy_set` | `Symbol` |
-| data | `threshold_secs` | `u64` |
-| data | `warning_secs` | `u64` |
-
-Raised by `set_inactivity_policy` when the admin changes the inactivity
-threshold or warning lead time. A threshold of `0` disables tracking.
-
-### `reporter_inactivity_warning`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_inactivity_warning` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-| data | `last_active_at` | `u64` |
-| data | `suspend_at` | `u64` |
-
-Raised once by `check_reporter_inactivity` when a reporter enters the warning
-window before automatic suspension. `suspend_at = last_active_at +
-threshold_secs`. Monitors should treat this as a request to contact the
-reporter; repeated checks in the same idle period do not repeat the event.
-
-### `reporter_inactivity_suspended`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_inactivity_suspended` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-| data | `last_active_at` | `u64` |
-| data | `suspended_at` | `u64` |
-
-Raised once by `check_reporter_inactivity` when idle time reaches the
-configured threshold. From then on `is_reporter_active` is `false`, so
-`role_of` returns `None` and the reporter cannot post. Recording activity or
-renewing the expiry lifts the suspension.
-
-### `reporter_activity_recorded`
-
-| | Name | Type |
-| --- | --- | --- |
-| topic 0 | `reporter_activity_recorded` | `Symbol` |
-| topic 1 | `reporter` | `Address` (account) |
-| data | `last_active_at` | `u64` |
-
-Raised by `record_reporter_activity`, which refreshes the inactivity clock and
-clears any warning or suspension from the previous idle period.
-
 ### `admin_transferred`
 
 Same layout as the coverage ledger's, above. The two are distinct events on
@@ -750,7 +614,6 @@ ingest its events.
 | topic 0 | `deposited` | `Symbol` |
 | topic 1 | `from` | `Address` |
 | data | `amount` | `i128` |
-| data | `balance_after` | `i128` |
 
 Raised only after `is_covered` returned true, which is the point of the example:
 a deposit of an under-backed asset never reaches this event.
@@ -780,33 +643,28 @@ transaction back, and a rolled-back transaction keeps no events, so this is
 the only vault event a keeper can learn a drop from. No testnet example: no
 deposit has been made while coverage was failing.
 
-### `fee_set`
+### `alert_threshold_updated`
 
 | | Name | Type |
 | --- | --- | --- |
-| topic 0 | `fee_set` | `Symbol` |
-| topic 1 | `recipient` | `Address` |
-| data | `fee_bps` | `u32` |
+| topic 0 | `alert_threshold_updated` | `Symbol` |
+| data | `old_threshold_bps` | `u32` |
+| data | `new_threshold_bps` | `u32` |
 
-Raised by the admin-only `set_fee` when the coverage fee changes. `fee_bps` is
-at most `1_000` (10%). A rate of `0` means the vault takes no fee. No testnet
-example yet.
+Raised by `set_alert_threshold` after the vault's approver changes the alert
+threshold. Zero disables alerts.
 
-### `fee_charged`
+### `coverage_alert`
 
 | | Name | Type |
 | --- | --- | --- |
-| topic 0 | `fee_charged` | `Symbol` |
-| topic 1 | `from` | `Address` (depositor) |
-| topic 2 | `recipient` | `Address` |
-| data | `fee` | `i128` |
-| data | `net` | `i128` |
+| topic 0 | `coverage_alert` | `Symbol` |
+| topic 1 | `asset` | `Address` (contract) |
+| data | `bps` | `u32` |
+| data | `threshold_bps` | `u32` |
 
-Raised by `deposit` when the fee is positive, after `deposited`. `fee` is the
-part of the deposit sent to `recipient`; `net` is the part credited to the
-depositor's vault balance, so `fee + net` equals the `amount` on the
-`deposited` event for the same transaction. No event is raised when the fee
-rounds down to zero. No testnet example yet.
+Raised by a successful `deposit` when the alert threshold is non-zero and the
+current coverage ratio is below it. `bps` is `0` when the ledger has no figure.
 
 ### `withdrawn`
 
@@ -815,7 +673,6 @@ rounds down to zero. No testnet example yet.
 | topic 0 | `withdrawn` | `Symbol` |
 | topic 1 | `to` | `Address` |
 | data | `amount` | `i128` |
-| data | `balance_after` | `i128` |
 
 Withdrawal is not gated on coverage. Amounts above the configured threshold
 also require the vault's secondary approver. No testnet example yet.
@@ -1074,7 +931,6 @@ pasted:
 | `reporter_metadata_updated` | `AAAADwAAABlyZXBvcnRlcl9tZXRhZGF0YV91cGRhdGVk` |
 | `reporter_metadata_hash_set` | `AAAADwAAABpyZXBvcnRlcl9tZXRhZGF0YV9oYXNoX3NldAAA` |
 | `reporter_revoked` | `AAAADwAAABByZXBvcnRlcl9yZXZva2Vk` |
-| `max_reporters_set` | `AAAADwAAABFtYXhfcmVwb3J0ZXJzX3NldA==` |
 | `admin_transferred` | `AAAADwAAABFhZG1pbl90cmFuc2ZlcnJlZAAAAA==` |
 | `upgrade_proposed` | `AAAADwAAABB1cGdyYWRlX3Byb3Bvc2Vk` |
 | `upgrade_executed` | `AAAADwAAABB1cGdyYWRlX2V4ZWN1dGVk` |
