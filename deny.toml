@@ -14,6 +14,8 @@ ignore = [
     # host crypto stack. elliptic-curve 0.13 pins crypto-bigint ^0.5, so we
     # cannot move to the fixed 0.7 without a soroban-sdk upgrade.
     { id = "RUSTSEC-2026-0387", reason = "blocked on soroban-sdk's elliptic-curve 0.13; host-only code path" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 is pinned by soroban-sdk's ed25519-dalek; the AVX-512 backend is not enabled in the wasm builds" },
+    { id = "RUSTSEC-2024-0436", reason = "paste 1.0.15 is a transitive dependency of soroban-env-host's ark/wasmi crates; no safe upgrade is available" },
 ]
 
 [licenses]

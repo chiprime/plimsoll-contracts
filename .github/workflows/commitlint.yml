@@ -8,6 +8,11 @@ on:
 jobs:
   commitlint:
     name: conventional commits
+    # Dependabot writes the body from the dependency's release notes: long
+    # URLs and a compatibility table that cannot be wrapped, so
+    # body-max-line-length fails on every bump and nobody can rewrite it.
+    # The squash subject is still linted when the pull request lands on main.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -16,8 +21,13 @@ jobs:
           # is not re-checked, and GitHub merge-commit metadata falls outside
           # the diffed range. fetch-depth 0 gives commitlint the full history.
           fetch-depth: 0
-      - name: Validate commit messages and pull request title
-        uses: wagoid/commitlint-github-action@v2
+      - name: Validate commit messages
+        uses: wagoid/commitlint-github-action@v6
         with:
-          configPath: ./.commitlintrc.json
-          fail_on_pr_title: true
+          # v6 renamed configPath to configFile; the old name is silently
+          # ignored, so the config was never actually being passed.
+          configFile: ./.commitlintrc.json
+          # Lint only the newest commit. The action otherwise lints every
+          # commit in the pull request, so a branch that carries older commit
+          # bodies keeps failing on history the author cannot rewrite.
+          commitDepth: 1

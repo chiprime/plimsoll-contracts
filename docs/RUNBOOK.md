@@ -714,17 +714,21 @@ back the amount with `min_stake_stroops` before onboarding posters.
    Expected: `null`. Any other value means the reporter already has a role.
    `set_reporter` would change it while keeping its original `added_at`.
 
-2. For a supply poster, register the role directly from that account after
-   funding it with at least `MIN_STAKE_STROOPS` native XLM:
+2. For a supply poster, fund the account with at least `MIN_STAKE_STROOPS`
+   native XLM, then propose the role as admin and confirm it from the account
+   itself within the window (here 720 ledgers, about an hour):
 
    ```bash
+   stellar contract invoke --id "$REGISTRY" --source "$ADMIN_IDENTITY" --network "$NETWORK" -- \
+     register_reporter --reporter "$REPORTER" --role 3 --name "Example Indexer" --confirm_window_ledgers 720
    stellar contract invoke --id "$REGISTRY" --source "$REPORTER_IDENTITY" --network "$NETWORK" -- \
-     register_reporter --reporter "$REPORTER" --name "Example Indexer"
+     confirm_registration --reporter "$REPORTER"
    ```
 
-   Expected: `ReporterSet` with role `3`. Verify `has_minimum_stake` returns
-   `true`. If the admin registers a supply poster with `set_reporter` instead,
-   it must still meet the balance requirement before posting.
+   Expected: `ReporterRegistrationProposed`, then
+   `ReporterRegistrationConfirmed` with role `3`. Verify `has_minimum_stake`
+   returns `true`. If the admin registers a supply poster with `set_reporter`
+   instead, it must still meet the balance requirement before posting.
 
 3. For an auditor or transcriber, grant the role as admin (with a multisig
    admin, run this call through section 8):
@@ -866,12 +870,11 @@ Revoking an address with no role fails with `Error(Contract, #1)`
 | reporter-registry | `Error(Contract, #2)` `InvalidName` | `set_reporter` or `batch_register` name empty or over 64 characters. |
 | reporter-registry | `Error(Contract, #3)` `UpgradeNotProposed` | `execute_upgrade` or `cancel_upgrade` with nothing pending. |
 | reporter-registry | `Error(Contract, #4)` `UpgradeDelayNotElapsed` | `execute_upgrade` before `executable_at_ledger`. |
-| reporter-registry | `Error(Contract, #5)` `InsufficientStake` | `register_reporter` balance is below the configured minimum. |
-| reporter-registry | `Error(Contract, #6)` `InvalidStakeAmount` | The configured minimum is negative. |
-| reporter-registry | `Error(Contract, #7)` `ReporterAlreadyRegistered` | `register_reporter` called for an address that already has a role. |
+| reporter-registry | `Error(Contract, #7)` `InsufficientStake` | `register_reporter` balance is below the configured minimum, or `reduce_stake` above the tracked stake. |
+| reporter-registry | `Error(Contract, #6)` `InvalidStakeAmount` | The configured minimum is negative, or a stake change is not positive or overflows. |
 | coverage-ledger | `Error(Contract, #16)` `InsufficientStake` | A supply poster's current XLM balance is below the minimum. |
-| reporter-registry | `Error(Contract, #5)` `InvalidMaxReporters` | `set_max_reporters` with `0`. |
-| reporter-registry | `Error(Contract, #6)` `EmptyBatch` | `batch_register` with an empty list. |
+| reporter-registry | `Error(Contract, #8)` `InvalidMaxReporters` | `set_max_reporters` with `0`. |
+| reporter-registry | `Error(Contract, #9)` `EmptyBatch` | `batch_register` with an empty list. |
 | coverage-ledger | `Error(Contract, #14)` `UpgradeNotProposed` | As registry `#3`. |
 | coverage-ledger | `Error(Contract, #15)` `UpgradeDelayNotElapsed` | As registry `#4`. |
 | coverage-ledger | `Error(Contract, #16)` `TooManyReportersPerAsset` | The asset already holds `max_reporters` reporters that count, and this one is new to it. Revoke one or raise the cap. |

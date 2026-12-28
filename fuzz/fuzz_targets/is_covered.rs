@@ -37,7 +37,7 @@ fuzz_target!(|input: &[u8]| {
     let sac_handle = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let sac = sac_handle.address();
     let issuer = sac_handle.issuer().address();
-    ledger.list_asset(&sac);
+    ledger.list_asset(&sac, &None);
 
     let poster = Address::generate(&env);
     registry.set_reporter(

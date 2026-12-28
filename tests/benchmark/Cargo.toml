@@ -1,0 +1,18 @@
+[package]
+name = "plimsoll-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Wall-clock benchmarks for the coverage calculation hot paths."
+
+[[bin]]
+name = "coverage-bench"
+path = "src/main.rs"
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+plimsoll-types = { workspace = true }
+coverage-ledger = { path = "../../contracts/coverage-ledger" }
+reporter-registry = { path = "../../contracts/reporter-registry" }

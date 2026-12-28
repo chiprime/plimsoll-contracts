@@ -1,0 +1,29 @@
+name: Dependency audit
+
+# Runs cargo-deny against deny.toml on every push, every pull request and
+# weekly. Advisories, banned crates, licences and unknown registries/git
+# sources are all checked; a failure blocks the run.
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly, so new advisories surface even when nobody pushes.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    name: cargo deny check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Audit dependencies against deny.toml
+        run: cargo deny check

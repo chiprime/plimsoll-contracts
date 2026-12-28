@@ -29,6 +29,8 @@ mod ledger {
     soroban_sdk::contractimport!(file = "../../target/wasm32v1-none/release/coverage_ledger.wasm");
 }
 
+// The generated vault client mirrors the 8-argument constructor.
+#[allow(clippy::too_many_arguments)]
 mod vault {
     #![allow(clippy::too_many_arguments)]
     soroban_sdk::contractimport!(file = "../../target/wasm32v1-none/release/covered_vault.wasm");
@@ -152,12 +154,12 @@ fn deposit_gated_on_fresh_coverage_and_withdraw_never_blocked() {
         ledger.try_post_supply(&poster, &sac, &(1_000 * UNIT), &SEQ0, &hash(&env, 1)),
         Err(Ok(contract_error(LEDGER_ASSET_NOT_LISTED)))
     );
-    let record = ledger.list_asset(&sac);
+    let record = ledger.list_asset(&sac, &None);
     assert_eq!(record.sac, sac);
     assert_eq!(record.issuer, issuer);
     assert_eq!(record.listed_at, T0);
     assert_eq!(
-        ledger.try_list_asset(&sac),
+        ledger.try_list_asset(&sac, &None),
         Err(Ok(contract_error(LEDGER_ALREADY_LISTED)))
     );
     // Before any figures exist the vault is closed.
@@ -343,7 +345,7 @@ fn upgrade_preserves_all_existing_storage_values() {
         &String::from_str(&env, "volunteer"),
     );
 
-    let asset_record = ledger.list_asset(&sac);
+    let asset_record = ledger.list_asset(&sac, &None);
     ledger.post_supply(&poster, &sac, &(1_000 * UNIT), &SEQ0, &hash(&env, 1));
     ledger.post_reserve(
         &issuer,

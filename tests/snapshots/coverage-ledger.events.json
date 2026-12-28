@@ -13,6 +13,32 @@
       }
     },
     {
+      "name": "asset_tagged",
+      "topics": [
+        "asset_tagged",
+        "<contract>"
+      ],
+      "data": {
+        "tag": 1
+      }
+    },
+    {
+      "name": "coverage_hook_set",
+      "topics": [
+        "coverage_hook_set"
+      ],
+      "data": {
+        "hook": "<account>"
+      }
+    },
+    {
+      "name": "coverage_hook_set",
+      "topics": [
+        "coverage_hook_set"
+      ],
+      "data": {}
+    },
+    {
       "name": "supply_posted",
       "topics": [
         "supply_posted",
@@ -71,6 +97,62 @@
       }
     },
     {
+      "name": "reserve_posted",
+      "topics": [
+        "reserve_posted",
+        "<contract>",
+        2
+      ],
+      "data": {
+        "amount": 10100000000,
+        "as_of": 1700000060,
+        "doc_hash": "<bytes32>",
+        "doc_uri": "<string>",
+        "reporter": "<account>"
+      }
+    },
+    {
+      "name": "reserve_delta_posted",
+      "topics": [
+        "reserve_delta_posted",
+        "<contract>",
+        2
+      ],
+      "data": {
+        "amount_after": 10100000000,
+        "as_of": 1700000060,
+        "delta": 100000000,
+        "reporter": "<account>"
+      }
+    },
+    {
+      "name": "supply_feed_set",
+      "topics": [
+        "supply_feed_set",
+        "<contract>"
+      ],
+      "data": {
+        "feed_key": "<string>"
+      }
+    },
+    {
+      "name": "supply_feed_cleared",
+      "topics": [
+        "supply_feed_cleared",
+        "<contract>"
+      ],
+      "data": {}
+    },
+    {
+      "name": "report_rate_limit_set",
+      "topics": [
+        "report_rate_limit_set"
+      ],
+      "data": {
+        "rate_limit_seconds": 60
+      }
+    },
+    {
       "name": "native_supply_enabled",
       "topics": [
         "native_supply_enabled",
@@ -96,6 +178,25 @@
       ],
       "data": {
         "by": "<account>"
+      }
+    },
+    {
+      "name": "max_coverage_bps_updated",
+      "topics": [
+        "max_coverage_bps_updated"
+      ],
+      "data": {
+        "max_coverage_bps": 20000
+      }
+    },
+    {
+      "name": "aggregation_strategy_set",
+      "topics": [
+        "aggregation_strategy_set",
+        "<contract>"
+      ],
+      "data": {
+        "strategy": 1
       }
     },
     {

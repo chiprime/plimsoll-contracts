@@ -16,3 +16,7 @@ soroban-sdk = { workspace = true }
 [dev-dependencies]
 num-bigint = "0.5"
 proptest = "1"
+# The unit tests in attestation.rs use `Address::generate`. Without this the
+# package only compiles its tests as part of a workspace build, where another
+# member's dev-dependency happens to turn `testutils` on.
+soroban-sdk = { workspace = true, features = ["testutils"] }

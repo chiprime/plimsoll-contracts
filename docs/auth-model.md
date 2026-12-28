@@ -38,6 +38,7 @@ who must sign; reads need no signature.
 | `get_reporter_metadata_hash(reporter)` | anyone (read) | — |
 | `verify_reporter_metadata(reporter, metadata)` | anyone (read) | — |
 | `stake_of(reporter)` | anyone (read) | — |
+| `receipt_balance(reporter)`, `receipt_supply()` | anyone (read) | — |
 | `role_of(reporter)` | anyone (read) | — |
 | `pending_upgrade()` | anyone (read) | — |
 | `set_reporter(reporter, role, name)` | the registry admin | Host auth failure |

@@ -13,6 +13,7 @@ must contain, and the standards the code is held to.
 During a Drips Wave, assignment works the same way; points are attached to the
 issue, not to the pull request.
 
+
 ## Local setup
 
 ```bash

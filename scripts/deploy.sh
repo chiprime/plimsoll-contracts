@@ -30,6 +30,9 @@ ASSET_SAC=${ASSET_SAC:-}
 MIN_BPS=${MIN_BPS:-10000}
 MAX_AGE=${MAX_AGE:-604800}
 MIN_TIER=${MIN_TIER:-2}
+# Withdrawals at or below this many stroops skip the secondary approver.
+# Defaults high so the demo vault's ordinary withdrawals do not need it.
+LARGE_WITHDRAWAL_THRESHOLD=${LARGE_WITHDRAWAL_THRESHOLD:-1000000000000}
 
 cd "$(dirname "$0")/.."
 
@@ -115,10 +118,10 @@ if [ -n "$ASSET_SAC" ]; then
   echo "==> deploy covered-vault ($ASSET_SAC, $MIN_BPS bps, $MAX_AGE s, tier $MIN_TIER)"
   VAULT=$(stellar contract deploy --wasm "$WASM_DIR/covered_vault.wasm" \
     --source "$ADMIN_IDENTITY" "${NETWORK_ARGS[@]}" -- \
-    --ledger "$LEDGER" --asset "$ASSET_SAC" --min_bps "$MIN_BPS" \
-    --max_age "$MAX_AGE" --min_tier "$MIN_TIER" --admin "$ADMIN")
-    --admin "$ADMIN" --ledger "$LEDGER" --asset "$ASSET_SAC" --min_bps "$MIN_BPS" \
-    --max_age "$MAX_AGE" --min_tier "$MIN_TIER")
+    --admin "$ADMIN" --ledger "$LEDGER" --asset "$ASSET_SAC" \
+    --min_bps "$MIN_BPS" --max_age "$MAX_AGE" --min_tier "$MIN_TIER" \
+    --approver "${APPROVER:-$ADMIN}" \
+    --large_withdrawal_threshold "$LARGE_WITHDRAWAL_THRESHOLD")
   echo "vault    $VAULT"
 fi
 

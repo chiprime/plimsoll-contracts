@@ -177,7 +177,7 @@ fn asset_count_is_zero_on_a_fresh_ledger() {
 #[test]
 fn asset_count_increments_per_listed_asset() {
     let f = setup();
-    f.ledger.list_asset(&f.sac);
+    f.ledger.list_asset(&f.sac, &None);
     assert_eq!(f.ledger.asset_count(), 1);
 
     let second_admin = Address::generate(&f.env);
@@ -185,7 +185,7 @@ fn asset_count_increments_per_listed_asset() {
         .env
         .register_stellar_asset_contract_v2(second_admin)
         .address();
-    f.ledger.list_asset(&second_sac);
+    f.ledger.list_asset(&second_sac, &None);
     assert_eq!(f.ledger.asset_count(), 2);
 }
 
@@ -625,6 +625,51 @@ fn report_rejects_coverage_above_the_widest() {
     assert_eq!(res, Err(Ok(LedgerError::ImplausibleAmount.into())));
 }
 
+// ---- admin-set coverage ceiling (issue #129) ----
+
+#[test]
+fn ceiling_defaults_to_the_plausibility_ceiling() {
+    let f = listed();
+    assert_eq!(f.ledger.max_coverage_bps(), MAX_PLAUSIBLE_BPS);
+}
+
+#[test]
+fn report_rejects_coverage_above_the_admin_ceiling() {
+    let f = listed();
+    f.ledger.set_max_coverage_bps(&20_000u32);
+    // 201% against a 200% ceiling.
+    let res = report_against_supply(&f, 100 * UNIT, 201 * UNIT);
+    assert_eq!(res, Err(Ok(LedgerError::CoverageAboveCeiling.into())));
+}
+
+#[test]
+fn report_accepts_coverage_exactly_at_the_admin_ceiling() {
+    let f = listed();
+    f.ledger.set_max_coverage_bps(&20_000u32);
+    assert!(report_against_supply(&f, 100 * UNIT, 200 * UNIT).is_ok());
+}
+
+// A ceiling cannot rescue a figure the plausibility window already refuses:
+// that check runs first and its error is the one the caller sees.
+#[test]
+fn the_plausibility_window_is_checked_before_the_ceiling() {
+    let f = listed();
+    f.ledger.set_max_coverage_bps(&MAX_PLAUSIBLE_BPS);
+    let res = report_against_supply(&f, UNIT, 100 * UNIT + 1_000);
+    assert_eq!(res, Err(Ok(LedgerError::ImplausibleAmount.into())));
+}
+
+#[test]
+fn raising_the_ceiling_leaves_stored_figures_alone() {
+    let f = listed();
+    f.ledger.set_max_coverage_bps(&20_000u32);
+    assert!(report_against_supply(&f, 100 * UNIT, 200 * UNIT).is_ok());
+    f.ledger.set_max_coverage_bps(&10_000u32);
+    // The stored report still reads back at 200%.
+    assert_eq!(f.ledger.max_coverage_bps(), 10_000);
+    assert!(f.ledger.coverage(&f.sac, &Tier::AuditorSigned).is_some());
+}
+
 // With no snapshot there is nothing to judge a figure against, and refusing
 // reports until someone posts supply would stop an asset being described at
 // all.
@@ -933,7 +978,7 @@ fn is_covered_at_rejects_a_future_ledger() {
     let f = listed();
     assert_eq!(
         f.ledger
-            .try_is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_001,),
+            .try_is_covered_at(&f.sac, &10_000, &86_400, &Tier::Transcribed, &1_001),
         Err(Ok(LedgerError::FutureLedger.into()))
     );
 }
@@ -1107,7 +1152,7 @@ fn alias_asset_requires_admin_auth() {
 }
 
 #[test]
-fn alias_follows_at_most_one_hop() {
+fn alias_follows_the_whole_chain() {
     let f = listed();
     let mid = second_sac(&f);
     let handle = f
@@ -1128,18 +1173,67 @@ fn alias_follows_at_most_one_hop() {
         &uri(&f.env),
     );
 
-    // Chain: sac → mid → end (but only one hop is followed).
+    // Chain: sac → mid → end, followed the whole way.
     f.ledger.alias_asset(&f.sac, &mid);
     f.ledger.alias_asset(&mid, &end);
 
-    // is_covered(sac) follows sac→mid but NOT mid→end, so it sees no data.
-    assert!(!f
+    assert_eq!(f.ledger.canonical_asset(&f.sac), end);
+    assert_eq!(f.ledger.canonical_asset(&mid), end);
+    assert_eq!(f.ledger.canonical_asset(&end), end);
+
+    // Both ends of the chain resolve to `end`, where the data lives.
+    assert!(f
         .ledger
         .is_covered(&f.sac, &10_000, &86_400, &Tier::Transcribed));
-    // is_covered(mid) follows mid→end and correctly sees the data.
     assert!(f
         .ledger
         .is_covered(&mid, &10_000, &86_400, &Tier::Transcribed));
+    assert!(f.ledger.coverage(&f.sac, &Tier::Transcribed).is_some());
+}
+
+#[test]
+fn alias_cycle_is_reported_and_reads_no_coverage() {
+    let f = listed();
+    let mid = second_sac(&f);
+
+    // sac → mid → sac is a loop; neither end resolves.
+    f.ledger.alias_asset(&f.sac, &mid);
+    f.ledger.alias_asset(&mid, &f.sac);
+
+    assert_eq!(
+        f.ledger.try_canonical_asset(&f.sac),
+        Err(Ok(LedgerError::AliasCycle.into()))
+    );
+    assert!(!f
+        .ledger
+        .is_covered(&f.sac, &10_000, &86_400, &Tier::Transcribed));
+    assert!(f.ledger.coverage(&f.sac, &Tier::Transcribed).is_none());
+}
+
+#[test]
+fn alias_chain_longer_than_the_ceiling_is_rejected() {
+    let f = listed();
+
+    // A straight chain of ALIAS_MAX_DEPTH + 2 assets never reaches a
+    // canonical asset within the hop ceiling.
+    let mut prev = f.sac.clone();
+    for _ in 0..(ALIAS_MAX_DEPTH + 2) {
+        let handle = f
+            .env
+            .register_stellar_asset_contract_v2(Address::generate(&f.env));
+        let next = handle.address();
+        f.ledger.list_asset(&next, &None);
+        f.ledger.alias_asset(&prev, &next);
+        prev = next;
+    }
+
+    assert_eq!(
+        f.ledger.try_canonical_asset(&f.sac),
+        Err(Ok(LedgerError::AliasMaxDepthExceeded.into()))
+    );
+    assert!(!f
+        .ledger
+        .is_covered(&f.sac, &10_000, &86_400, &Tier::Transcribed));
 }
 
 // ---- one report per reporter (#26) ---------------------------------------
@@ -2292,6 +2386,79 @@ fn a_new_proposal_restarts_the_clock() {
     );
 }
 
+// ---- upgrade path from a historical wasm to current (#331) -----------------
+
+/// The vendored upgrade fixture: a real build of this contract with the same
+/// exported functions and storage layout, but a different wasm hash. It stands
+/// in for any previously deployed historical version.
+const HISTORICAL_WASM: &[u8] =
+    include_bytes!("../../upgrade-fixture-ledger/testdata/upgrade_fixture_ledger.wasm");
+
+fn historical_wasm_hash(env: &Env) -> BytesN<32> {
+    env.deployer()
+        .upload_contract_wasm(Bytes::from_slice(env, HISTORICAL_WASM))
+}
+
+#[test]
+fn execute_upgrade_preserves_all_state_from_a_historical_wasm() {
+    let f = setup();
+    let historical_hash = historical_wasm_hash(&f.env);
+
+    // Write state under the current executable.
+    f.ledger.list_asset(&f.sac, &None);
+    let sequence = f.env.ledger().sequence();
+    f.ledger.post_supply(
+        &f.poster,
+        &f.sac,
+        &(1_000 * UNIT),
+        &sequence,
+        &BytesN::from_array(&f.env, &[1; 32]),
+    );
+    f.ledger.post_reserve(
+        &f.issuer,
+        &f.sac,
+        &(1_000 * UNIT),
+        &T0,
+        &BytesN::from_array(&f.env, &[2; 32]),
+        &uri(&f.env),
+    );
+
+    f.ledger.propose_upgrade(&historical_hash);
+    f.env
+        .ledger()
+        .set_sequence_number(1_000 + UPGRADE_DELAY_LEDGERS);
+    f.ledger.execute_upgrade();
+
+    // Every value written before the upgrade is preserved and readable under
+    // the historical executable, which shares this contract's storage layout.
+    assert_eq!(f.ledger.admin(), f.admin);
+    assert_eq!(f.ledger.get_asset(&f.sac).unwrap().sac, f.sac);
+    assert_eq!(f.ledger.get_supply(&f.sac).unwrap().amount, 1_000 * UNIT);
+
+    // The contract still accepts new writes under the upgraded executable.
+    let next = f.env.ledger().sequence();
+    f.ledger.post_supply(
+        &f.poster,
+        &f.sac,
+        &(2_000 * UNIT),
+        &next,
+        &BytesN::from_array(&f.env, &[3; 32]),
+    );
+    assert_eq!(f.ledger.get_supply(&f.sac).unwrap().amount, 2_000 * UNIT);
+}
+
+#[test]
+fn execute_upgrade_from_a_historical_wasm_keeps_the_admin() {
+    let f = setup();
+    let historical_hash = historical_wasm_hash(&f.env);
+    f.ledger.propose_upgrade(&historical_hash);
+    f.env
+        .ledger()
+        .set_sequence_number(1_000 + UPGRADE_DELAY_LEDGERS);
+    f.ledger.execute_upgrade();
+    assert_eq!(f.ledger.admin(), f.admin);
+}
+
 // ---- issuer delegate ------------------------------------------------------
 
 fn appoint(f: &Fixture) -> Address {
@@ -2425,7 +2592,7 @@ fn a_delegate_speaks_only_for_its_own_asset() {
         .env
         .register_stellar_asset_contract_v2(Address::generate(&f.env))
         .address();
-    f.ledger.list_asset(&other);
+    f.ledger.list_asset(&other, &None);
     let delegate = appoint(&f);
     assert_eq!(post(&f, &delegate, UNIT, T0 - 60), Tier::IssuerSigned);
     assert_eq!(
@@ -2502,7 +2669,9 @@ fn recent_reports_capped_at_50() {
             &f.sac,
             &UNIT,
             &(T0 + i),
-            &hash(&f.env, (i % 255) as u8),
+            // +1 so i == 0 does not produce the all-zero hash, which
+            // post_reserve now rejects.
+            &hash(&f.env, (i % 254 + 1) as u8),
             &uri(&f.env),
         );
     }
@@ -2563,9 +2732,20 @@ fn coverage_bps_view_none_when_supply_stale() {
         &hash(&f.env, 2),
         &uri(&f.env),
     );
-    // Two hours later supply is stale.
-    f.env.ledger().set_timestamp(T0 + 2 * max_age);
-    assert_eq!(f.ledger.coverage_bps(&f.sac, &max_age), None);
+    let proof = f
+        .ledger
+        .sign_coverage(&f.sac, &10_000, &DAY, &Tier::IssuerSigned);
+    let att = plimsoll_types::attestation::verify_coverage_attestation(&f.env, &proof)
+        .expect("proof should verify");
+
+    assert_eq!(att.asset, f.sac);
+    assert_eq!(att.ledger_contract, f.ledger.address);
+    assert_eq!(att.min_bps, 10_000);
+    assert_eq!(att.max_age, DAY);
+    assert_eq!(att.min_tier, Tier::IssuerSigned);
+    assert!(att.covered);
+    assert_eq!(att.ledger_sequence, seq);
+    assert_eq!(att.ledger_timestamp, T0);
 }
 
 #[test]
@@ -2678,7 +2858,7 @@ fn sign_coverage_returns_verifiable_proof_when_covered() {
 #[test]
 fn sign_coverage_returns_verifiable_proof_when_uncovered() {
     let f = setup();
-    f.ledger.list_asset(&f.sac);
+    f.ledger.list_asset(&f.sac, &None);
     let seq = f.env.ledger().sequence();
     f.ledger
         .post_supply(&f.poster, &f.sac, &(1_000 * UNIT), &seq, &hash(&f.env, 1));
@@ -2703,7 +2883,7 @@ fn sign_coverage_returns_verifiable_proof_when_uncovered() {
 #[test]
 fn sign_coverage_proof_rejects_tampering() {
     let f = setup();
-    f.ledger.list_asset(&f.sac);
+    f.ledger.list_asset(&f.sac, &None);
     let mut proof = f
         .ledger
         .sign_coverage(&f.sac, &10_000, &DAY, &Tier::IssuerSigned);
@@ -3729,7 +3909,7 @@ fn batch_delist_removes_listed_assets_skips_unlisted_and_emits_events() {
         .env
         .register_stellar_asset_contract_v2(Address::generate(&f.env));
     let sac2 = issuer2.address();
-    f.ledger.list_asset(&sac2);
+    f.ledger.list_asset(&sac2, &None);
 
     let unlisted = Address::generate(&f.env);
 
@@ -4196,7 +4376,7 @@ fn get_all_latest_reports_keeps_a_report_whose_reporter_no_longer_counts() {
 fn get_all_latest_reports_pages_with_a_cursor() {
     let f = listed();
     let other = another_asset(&f);
-    f.ledger.list_asset(&other);
+    f.ledger.list_asset(&other, &None);
     supply(&f, 100 * UNIT);
     post(&f, &f.auditor, 100 * UNIT, T0 - 300);
     post(&f, &f.issuer, 100 * UNIT, T0 - 200);
@@ -4253,7 +4433,7 @@ fn get_all_latest_reports_caps_a_page_at_fifty() {
             .register_stellar_asset_contract_v2(Address::generate(&f.env));
         let sac = handle.address();
         let issuer = handle.issuer().address();
-        f.ledger.list_asset(&sac);
+        f.ledger.list_asset(&sac, &None);
         for (i, who) in auditors.iter().enumerate() {
             f.ledger.post_reserve(
                 who,

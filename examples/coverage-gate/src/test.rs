@@ -49,7 +49,7 @@ fn setup_with(min_bps: u32, max_age: u64, min_tier: Tier) -> Fixture {
     let handle = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let sac = handle.address();
     let issuer = handle.issuer().address();
-    ledger.list_asset(&sac);
+    ledger.list_asset(&sac, &None);
 
     let poster = Address::generate(&env);
     let auditor = Address::generate(&env);

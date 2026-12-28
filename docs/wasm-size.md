@@ -127,3 +127,16 @@ deployment record. It is a tool for a specific size problem, not a default.
   or in the description.
 - Prefer removing public surface to shrinking bodies: one dropped exported
   function saves its code, its export, its type entries and its spec entry.
+
+## Growth on 2026-12-26: whitelist, snapshots, delta reporting
+
+`covered_vault` grew from 17,481 to 23,760 bytes (+36%) for the reserve
+denomination whitelist (#307) and the bounded reserve-snapshot ring (#280):
+six new exported functions, three events, one error and one struct, each
+encoded in code and spec. The public surface was trimmed before measuring
+(one approval setter instead of add/remove, one approval event, no snapshot
+list getter). The absolute budget was raised to 26,500 in the same change.
+This still exceeds the 10% per-PR growth limit in the wasm size report;
+that check needs a maintainer waiver for these two features, or the vault
+features split across releases. `coverage_ledger` grew to 58,505 bytes for
+delta reporting (#297), inside its existing budget.

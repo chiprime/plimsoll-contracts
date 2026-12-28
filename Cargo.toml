@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/types",
+  "crates/validation",
   "contracts/reporter-registry",
   "contracts/coverage-ledger",
   "contracts/covered-vault",
@@ -9,6 +10,7 @@ members = [
   "contracts/upgrade-fixture-ledger",
   "tests/e2e",
   "tests/events",
+  "tests/benchmark",
   "examples/coverage-gate",
 ]
 # `tests/e2e` imports the built wasm, so it only compiles after
@@ -17,6 +19,7 @@ members = [
 # `cargo test -p plimsoll-e2e`.
 default-members = [
   "crates/types",
+  "crates/validation",
   "contracts/reporter-registry",
   "contracts/coverage-ledger",
   "contracts/covered-vault",
@@ -33,8 +36,9 @@ license = "Apache-2.0"
 repository = "https://github.com/plimsoll-protocol/plimsoll-contracts"
 
 [workspace.dependencies]
-soroban-sdk = "29.0.1"
+soroban-sdk = "30.1.0"
 plimsoll-types = { path = "crates/types" }
+plimsoll-validation = { path = "crates/validation" }
 
 [profile.release]
 opt-level = "z"

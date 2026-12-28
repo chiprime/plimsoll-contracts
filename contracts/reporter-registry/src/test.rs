@@ -97,62 +97,6 @@ fn negative_stake_requirement_is_rejected() {
 }
 
 #[test]
-fn register_reporter_rejects_insufficient_stake() {
-    let (env, _admin, client) = setup();
-    let stake = env.register_stellar_asset_contract_v2(Address::generate(&env));
-    client.set_stake_requirement(&stake.address(), &100);
-    let reporter = Address::generate(&env);
-    StellarAssetClient::new(&env, &stake.address()).mint(&reporter, &99);
-
-    assert_eq!(
-        client.try_register_reporter(&reporter, &String::from_str(&env, "indexer")),
-        Err(Ok(RegistryError::InsufficientStake.into()))
-    );
-    assert_eq!(client.role_of(&reporter), None);
-}
-
-#[test]
-fn register_reporter_adds_a_supply_poster_with_sufficient_stake() {
-    let (env, _admin, client) = setup();
-    let stake = env.register_stellar_asset_contract_v2(Address::generate(&env));
-    client.set_stake_requirement(&stake.address(), &100);
-    let reporter = Address::generate(&env);
-    StellarAssetClient::new(&env, &stake.address()).mint(&reporter, &100);
-
-    client.register_reporter(&reporter, &String::from_str(&env, "indexer"));
-
-    assert_eq!(client.role_of(&reporter), Some(Role::SupplyPoster));
-    assert!(client.has_minimum_stake(&reporter));
-}
-
-#[test]
-fn registered_reporter_must_keep_the_minimum_balance() {
-    let (env, _admin, client) = setup();
-    let stake = env.register_stellar_asset_contract_v2(Address::generate(&env));
-    let stake_asset = stake.address();
-    client.set_stake_requirement(&stake_asset, &100);
-    let reporter = Address::generate(&env);
-    let token = StellarAssetClient::new(&env, &stake_asset);
-    token.mint(&reporter, &100);
-    client.register_reporter(&reporter, &String::from_str(&env, "indexer"));
-    token.burn(&reporter, &1);
-
-    assert!(!client.has_minimum_stake(&reporter));
-}
-
-#[test]
-fn reporter_cannot_self_register_twice() {
-    let (env, _admin, client) = setup();
-    let reporter = Address::generate(&env);
-    client.register_reporter(&reporter, &String::from_str(&env, "indexer"));
-
-    assert_eq!(
-        client.try_register_reporter(&reporter, &String::from_str(&env, "again")),
-        Err(Ok(RegistryError::ReporterAlreadyRegistered.into()))
-    );
-}
-
-#[test]
 fn changing_role_keeps_added_at() {
     let (env, _admin, client) = setup();
     let who = Address::generate(&env);
@@ -556,6 +500,120 @@ fn expiry_one_ledger_in_the_past_makes_reporter_inactive() {
     assert!(!client.is_reporter_active(&who));
 }
 
+// ---- post-expiry grace period (issue #140) --------------------------------
+
+#[test]
+fn reporter_status_is_active_without_an_expiry() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Active);
+    assert_eq!(client.reporter_grace_ledgers(&who), 0);
+}
+
+#[test]
+fn reporter_status_of_an_unknown_reporter_is_inactive() {
+    let (env, _admin, client) = setup();
+    assert_eq!(
+        client.reporter_status(&Address::generate(&env)),
+        ReporterStatus::Inactive
+    );
+}
+
+#[test]
+fn an_expired_reporter_without_grace_goes_straight_to_inactive() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
+    let expires_at = T0 + 1_000;
+    client.set_expiry(&who, &expires_at);
+
+    env.ledger().set_timestamp(expires_at);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
+    assert!(!client.is_reporter_active(&who));
+}
+
+#[test]
+fn reporter_stays_active_through_its_grace_window_then_lapses() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
+    let expires_at = T0 + 1_000;
+    client.set_expiry(&who, &expires_at);
+    // Two ledgers of grace, five seconds each.
+    client.set_reporter_grace_ledgers(&who, &2);
+    assert_eq!(client.reporter_grace_ledgers(&who), 2);
+
+    env.ledger().set_timestamp(expires_at - 1);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Active);
+    assert!(client.is_reporter_active(&who));
+
+    // The expiry itself opens the grace window rather than locking the
+    // reporter out.
+    env.ledger().set_timestamp(expires_at);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
+    assert!(client.is_reporter_active(&who));
+
+    env.ledger().set_timestamp(expires_at + 9);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
+    assert!(client.is_reporter_active(&who));
+
+    env.ledger().set_timestamp(expires_at + 10);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
+    assert!(!client.is_reporter_active(&who));
+}
+
+#[test]
+fn clearing_the_grace_window_makes_the_expiry_bite_again() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
+    let expires_at = T0 + 1_000;
+    client.set_expiry(&who, &expires_at);
+    client.set_reporter_grace_ledgers(&who, &2);
+
+    env.ledger().set_timestamp(expires_at);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::GracePeriod);
+
+    client.set_reporter_grace_ledgers(&who, &0);
+    assert_eq!(client.reporter_grace_ledgers(&who), 0);
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
+}
+
+#[test]
+fn a_suspended_reporter_is_inactive_even_inside_its_grace_window() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Transcriber, &String::from_str(&env, "t"));
+    client.set_reporter_grace_ledgers(&who, &100);
+    client.set_expiry(&who, &(T0 + 1_000));
+    client.set_inactivity_policy(&500, &0);
+
+    env.ledger().set_timestamp(T0 + 1_000);
+    assert_eq!(
+        client.check_reporter_inactivity(&who),
+        InactivityStatus::Suspended
+    );
+    assert_eq!(client.reporter_status(&who), ReporterStatus::Inactive);
+}
+
+#[test]
+fn set_reporter_grace_ledgers_on_unknown_reporter_fails() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    let res = client.try_set_reporter_grace_ledgers(&who, &1);
+    assert_eq!(res, Err(Ok(RegistryError::ReporterNotFound.into())));
+}
+
+#[test]
+fn set_reporter_grace_ledgers_emits_event() {
+    let (env, _admin, client) = setup();
+    let who = Address::generate(&env);
+    client.set_reporter(&who, &Role::Auditor, &String::from_str(&env, "a"));
+    client.set_reporter_grace_ledgers(&who, &5);
+    assert_eq!(env.events().all().events().len(), 1);
+}
+
 #[test]
 fn set_expiry_on_unknown_reporter_fails() {
     let (env, _admin, client) = setup();
@@ -851,32 +909,6 @@ fn a_duplicate_in_a_batch_applies_in_order() {
     assert_eq!(info.name, String::from_str(&env, "second"));
 }
 
-fn decode_stake_events(env: &Env, contract: &Address) -> std::vec::Vec<(Address, i128, i128)> {
-    let events = env.events().all().filter_by_contract(contract);
-    let mut out = std::vec::Vec::new();
-    for event in events.events().iter() {
-        let ContractEventBody::V0(body) = &event.body;
-        let topics: std::vec::Vec<Val> = body
-            .topics
-            .iter()
-            .map(|t| Val::try_from_val(env, t).unwrap())
-            .collect();
-        let name = Symbol::try_from_val(env, &topics[0]).unwrap();
-        if name != Symbol::new(env, "stake_changed") {
-            continue;
-        }
-        let reporter = Address::try_from_val(env, &topics[1]).unwrap();
-        let data_val = Val::try_from_val(env, &body.data).unwrap();
-        let data = Map::<Symbol, Val>::try_from_val(env, &data_val).unwrap();
-        let old_stake =
-            i128::try_from_val(env, &data.get(Symbol::new(env, "old_stake")).unwrap()).unwrap();
-        let new_stake =
-            i128::try_from_val(env, &data.get(Symbol::new(env, "new_stake")).unwrap()).unwrap();
-        out.push((reporter, old_stake, new_stake));
-    }
-    out
-}
-
 #[test]
 fn reporter_can_set_and_read_display_name() {
     let (env, _admin, client) = setup();
@@ -1127,7 +1159,7 @@ fn register_and_confirm_reporter_activates_within_window() {
     env.ledger().set_sequence_number(150);
     client.confirm_registration(&who);
     assert_eq!(env.auths()[0].0, who);
-    assert_eq!(env.events().all().events().len(), 1);
+    assert_eq!(env.events().all().events().len(), 2);
     assert_eq!(client.get_pending_reporter(&who), None);
     assert_eq!(client.role_of(&who), Some(Role::Auditor));
     let info = client.get_reporter(&who).unwrap();
@@ -1399,7 +1431,7 @@ fn reporters_from_before_the_index_join_it_when_re_set() {
     // A deployment upgraded from a version without the index has the
     // reporter's entry but no index.
     env.as_contract(&client.address, || {
-        env.storage().persistent().remove(&DataKey::ReporterIndex);
+        env.storage().persistent().remove(&DataKey::Reporters);
     });
     assert_eq!(client.reporter_count(), 0);
     let new = add(&env, &client, Role::Transcriber);

@@ -2,6 +2,51 @@
   "contract": "covered-vault",
   "events": [
     {
+      "name": "reserve_approval_changed",
+      "topics": [
+        "reserve_approval_changed",
+        "<contract>"
+      ],
+      "data": {
+        "approved": "True"
+      }
+    },
+    {
+      "name": "reserve_whitelist_toggled",
+      "topics": [
+        "reserve_whitelist_toggled"
+      ],
+      "data": {
+        "enabled": "True"
+      }
+    },
+    {
+      "name": "paused",
+      "topics": [
+        "paused",
+        "<account>"
+      ],
+      "data": {}
+    },
+    {
+      "name": "unpaused",
+      "topics": [
+        "unpaused",
+        "<account>"
+      ],
+      "data": {}
+    },
+    {
+      "name": "fee_set",
+      "topics": [
+        "fee_set",
+        "<account>"
+      ],
+      "data": {
+        "fee_bps": 250
+      }
+    },
+    {
       "name": "deposited",
       "topics": [
         "deposited",
@@ -9,7 +54,51 @@
       ],
       "data": {
         "amount": 400000000,
-        "balance_after": 400000000
+        "balance_after": 390000000
+      }
+    },
+    {
+      "name": "reserve_snapshot_recorded",
+      "topics": [
+        "reserve_snapshot_recorded",
+        "<contract>"
+      ],
+      "data": {
+        "ledger": 1000,
+        "total_reserves": 390000000
+      }
+    },
+    {
+      "name": "fee_charged",
+      "topics": [
+        "fee_charged",
+        "<account>",
+        "<account>"
+      ],
+      "data": {
+        "fee": 10000000,
+        "net": 390000000
+      }
+    },
+    {
+      "name": "reserve_snapshot_recorded",
+      "topics": [
+        "reserve_snapshot_recorded",
+        "<contract>"
+      ],
+      "data": {
+        "ledger": 1000,
+        "total_reserves": 390000000
+      }
+    },
+    {
+      "name": "reserve_approval_changed",
+      "topics": [
+        "reserve_approval_changed",
+        "<contract>"
+      ],
+      "data": {
+        "approved": "False"
       }
     },
     {
@@ -31,7 +120,18 @@
       ],
       "data": {
         "amount": 100000000,
-        "balance_after": 300000000
+        "balance_after": 290000000
+      }
+    },
+    {
+      "name": "reserve_snapshot_recorded",
+      "topics": [
+        "reserve_snapshot_recorded",
+        "<contract>"
+      ],
+      "data": {
+        "ledger": 1000,
+        "total_reserves": 290000000
       }
     },
     {
@@ -50,6 +150,46 @@
         "<account>"
       ],
       "data": {}
+    },
+    {
+      "name": "coverage_floor_updated",
+      "topics": [
+        "coverage_floor_updated"
+      ],
+      "data": {
+        "new_floor_bps": 10500,
+        "old_floor_bps": 10000
+      }
+    },
+    {
+      "name": "asset_at_risk",
+      "topics": [
+        "asset_at_risk",
+        "<contract>"
+      ],
+      "data": {
+        "bps": 10000
+      }
+    },
+    {
+      "name": "coverage_floor_updated",
+      "topics": [
+        "coverage_floor_updated"
+      ],
+      "data": {
+        "new_floor_bps": 9000,
+        "old_floor_bps": 10500
+      }
+    },
+    {
+      "name": "asset_recovered",
+      "topics": [
+        "asset_recovered",
+        "<contract>"
+      ],
+      "data": {
+        "bps": 10000
+      }
     }
   ]
 }

@@ -120,15 +120,9 @@ assign 4 to three different errors. Codes 1 to 3 are final.
 
 ## RegistryError
 
-Raised by `reporter-registry`. These errors can be returned by admin
-configuration or reporter self-registration.
-
-Raised by `reporter-registry`. The role and upgrade errors are admin-only, so
-they reach maintainers rather than end users; `InvalidMetadata` is raised to a
-registered reporter updating their own entry.
-Raised by `reporter-registry`. The role, upgrade, stake, cap and batch errors
-are admin-only, so they reach maintainers rather than end users;
-`InvalidMetadata` is raised to a registered reporter updating their own entry.
+Raised by `reporter-registry`. Writes are admin-only or require the reporter's
+own auth, so these errors reach maintainers or the caller rather than end
+users.
 
 ### 1 `ReporterNotFound`
 
@@ -141,10 +135,9 @@ are admin-only, so they reach maintainers rather than end users;
 
 ### 2 `InvalidName`
 
-- **Raised by:** `set_reporter(reporter, role, name)` and
-  `register_reporter(reporter, name)`.
 - **Raised by:** `set_reporter(reporter, role, name)`,
-  `batch_register(reporters)`.
+  `batch_register(reporters)`,
+  `register_reporter(reporter, role, name, confirm_window_ledgers)`.
 - **Cause:** `name` is empty or longer than 64 bytes. The limit is in UTF-8
   bytes, not characters, so a 30-character name in a non-Latin script can
   exceed it.
@@ -170,10 +163,10 @@ are admin-only, so they reach maintainers rather than end users;
 
 - **Raised by:** `top_up_stake(reporter, amount)`, `reduce_stake(reporter, amount)`.
 - **Cause:** `amount` is zero or negative, or adding `amount` to the existing
-  stake would overflow `i128`.
+  stake, or to the total receipt supply, would overflow `i128`; or the configured minimum is negative.
 - **Remedy:** Pass a strictly positive `amount` within `i128` bounds.
 
-### 7 `InsufficientStake`
+### 5 `InsufficientStake`
 
 - **Raised by:** `register_reporter(reporter, name)`.
 - **Cause:** The reporter's current balance of the configured native XLM SAC
@@ -268,17 +261,16 @@ when several apply the caller sees the first:
 | --- | --- |
 | `list_asset` | `NotAStellarAsset` (not a SAC), `AlreadyListed`, `NotAStellarAsset` (SAC name has no issuer) |
 | `post_supply` | auth, `NotSupplyPoster`, `AssetNotListed`, `InsufficientStake`, `InvalidAmount`, `FutureLedger`, `StaleLedger` |
-| `post_reserve` | auth, `AssetNotListed`, `NotReporter`, `InvalidAmount`, `InvalidUri`, `FutureTimestamp`, `ImplausibleAmount`, `StaleReport`, `TooManyReporters` |
-
-| `post_supply` | auth, `Paused`, `NotSupplyPoster`, `AssetNotListed`, `InvalidAmount`, `FutureLedger`, `StaleLedger` |
-| `post_supply` | auth, `Paused`, `NotSupplyPoster`, `AssetNotListed`, `InvalidAmount`, `FutureLedger`, `LedgerTooOld`, `StaleLedger` |
-| `post_reserve` | auth, `Paused`, `AssetNotListed`, `NotReporter`, `InvalidAmount`, `InvalidUri`, `FutureTimestamp`, `ImplausibleAmount`, `StaleReport`, `TooManyReporters`, `TooManyReportersPerAsset` |
+| `post_supply` | auth, `Paused`, `NotSupplyPoster`, `AssetNotListed`, `InvalidAmount`, `InvalidHash`, `FutureLedger`, `LedgerTooOld`, `StaleLedger` |
+| `post_reserve` | auth, `Paused`, `AssetNotListed`, `NotReporter`, `InvalidAmount`, `InvalidHash`, `InvalidUri`, `UriTooShort`, `FutureTimestamp`, `ImplausibleAmount`, `StaleReport`, `RateLimited`, `TooManyReporters`, `TooManyReportersPerAsset` |
+| `set_supply_feed` | auth, `AssetNotListed`, `InvalidFeedKey` |
+| `clear_supply_feed` | auth, `AssetNotListed` |
 | `is_covered_at` | `FutureLedger`, `Paused` |
 | `get_coverage_snapshot` | `FutureLedger` |
-| `post_reserve` | auth, `Paused`, `AssetNotListed`, `NotReporter`, `InvalidAmount`, `InvalidUri`, `UriTooShort`, `FutureTimestamp`, `ImplausibleAmount`, `StaleReport`, `TooManyReporters` |
 | `set_min_doc_uri_len` | auth, `InvalidUri` (above `MAX_URI_LEN`) |
 | `retract_reserve` | auth, `AssetNotListed`, `NotReporter`, `NoReportToRetract` |
 | `enable_native_supply` | auth, `AssetNotListed` |
+| `post_reserves` | auth, `EmptyBatch`, then the `post_reserve` order for each entry in order |
 
 ### 1 `NotAStellarAsset`
 
@@ -435,7 +427,7 @@ when several apply the caller sees the first:
   `upgrade_proposed` is the intended signal to raise an alarm before that
   ledger closes.
 
-### 17 `Paused`
+### 20 `Paused`
 
 - **Raised by:** `post_supply`, `post_reserve`, `is_covered`.
 - **Cause:** An admin called `pause()` and has not called `unpause()` yet.
@@ -446,7 +438,7 @@ when several apply the caller sees the first:
   show the paused state in the UI. `coverage`, `get_supply`, `get_reports`
   and `coverage_status` keep working while paused.
 
-### 18 `LedgerTooOld`
+### 22 `LedgerTooOld`
 
 - **Raised by:** `post_supply(poster, sac, amount, ledger, breakdown_hash)`.
 - **Cause:** `ledger` is more than 720 ledgers behind the current ledger
@@ -456,7 +448,7 @@ when several apply the caller sees the first:
 - **Remedy:** Recompute supply from a recent ledger and post its sequence.
   Exactly 720 ledgers of lag is accepted.
 
-### 19 `NoReportToRetract`
+### 23 `NoReportToRetract`
 
 - **Raised by:** `retract_reserve(reporter, sac)`.
 - **Cause:** The authorised reporter has no stored report for the tier their
@@ -582,18 +574,95 @@ users meet most.
 - **Remedy:** Configure delays that fit in the remaining timestamp range and
   keep `small_delay <= large_delay`.
 
-### 5 `NoPendingWithdrawal`
+### 7 `NoPendingWithdrawal`
 
 - **Raised by:** `execute_withdraw`.
 - **Cause:** The caller has no queued withdrawal.
 - **Remedy:** Call `request_withdraw` and execute it after its available time.
 
-### 6 `WithdrawalDelayNotElapsed`
+### 8 `WithdrawalDelayNotElapsed`
 
 - **Raised by:** `execute_withdraw`.
 - **Cause:** The queued withdrawal's `available_at` is later than the current
   ledger timestamp.
 - **Remedy:** Retry at or after `available_at`.
+
+### 9 `ReserveAssetNotApproved`
+
+- **Raised by:** `deposit`.
+- **Cause:** The reserve denomination whitelist is enabled and the vault's
+  configured asset is not in the approved set.
+- **Remedy:** The vault admin approves the asset with
+  `set_approved_reserve(asset, true)`, or disables the whitelist. Withdrawals are
+  never blocked by this error.
+
+### 10 `InvalidCoverageFloor`
+
+- **Raised by:** `covered-vault.set_coverage_floor`.
+- **Cause:** The requested floor is `0` bps. A zero floor would mark nothing
+  at-risk, so the vault requires a positive floor.
+- **Remedy:** Pass a positive bps value, for example `10_000` for 100%.
+
+### 11 `InvalidLockDuration`
+
+- **Raised by:** `lock_stake`.
+- **Cause:** `duration_secs` is zero.
+- **Remedy:** Pass a positive duration in seconds.
+
+### 12 `StakeLocked`
+
+- **Raised by:** `withdraw`, `execute_withdraw`.
+- **Cause:** The account has a stake lock whose `until` timestamp is later than
+  the ledger timestamp.
+- **Remedy:** Wait until `stake_lock_until(to)`, or ask the ledger admin to
+  call `unlock_stake(to)` when the dispute is resolved.
+
+### 13 `NotLocked`
+
+- **Raised by:** `unlock_stake`.
+- **Cause:** The account has no stake lock entry.
+- **Remedy:** Check `stake_lock_until(account)` first; nothing needs clearing
+  when it returns `None`.
+### 14 `InvalidFee`
+
+- **Raised by:** `set_fee(fee_bps, recipient)`.
+- **Cause:** `fee_bps` is greater than `MAX_FEE_BPS = 1_000` (10%). The vault
+  refuses a fee large enough to change what a deposit is really for.
+- **Remedy:** Pass a fee between `0` and `1_000` basis points. `0` turns the
+  fee off.
+
+### 15 `Paused`
+
+- **Raised by:** `deposit`, `withdraw`, `request_withdraw`, `execute_withdraw`.
+- **Cause:** The vault admin has asserted a per-vault pause with `pause`, and
+  freezing this vault rejects every fund-moving call until `unpause` is called.
+  The pause does not touch the coverage ledger or any other vault.
+- **Remedy:** Wait for the admin to call `unpause`, or check
+  `coverage-ledger.is_paused()` / `vault.is_paused()` to tell a paused vault
+  from an under-backed one (`NotCovered`).
+
+### 16 `EmergencyWithdrawalPending`
+
+- **Raised by:** `propose_emergency_withdrawal`.
+- **Cause:** an emergency withdrawal is already scheduled. Only one may be
+  pending, so the withdrawal depositors were told about is the one that runs.
+- **Remedy:** `cancel_emergency_withdrawal` first, or wait for the pending one
+  to execute. `pending_emergency_withdrawal()` shows what is scheduled.
+
+### 17 `NoEmergencyWithdrawal`
+
+- **Raised by:** `execute_emergency_withdrawal`, `cancel_emergency_withdrawal`.
+- **Cause:** nothing is scheduled -- it was never proposed, or it has already
+  executed or been cancelled.
+- **Remedy:** Check `pending_emergency_withdrawal()`, and propose one if the
+  withdrawal is still wanted.
+
+### 18 `EmergencyLocked`
+
+- **Raised by:** `execute_emergency_withdrawal`.
+- **Cause:** the scheduled withdrawal has not served its 48-hour time-lock.
+  The delay is a constant, not a setting, so it cannot be shortened.
+- **Remedy:** Wait until `pending_emergency_withdrawal().unlock_at`.
 
 ## Errors from the asset contract
 
@@ -624,3 +693,12 @@ every contract:
 - **A footprint or archived-entry failure**: the transaction was built without
   restoring an archived entry it needs. Re-simulate and submit what
   simulation returns. See [SPEC.md](SPEC.md#archival-behaviour).
+
+
+## Errors added by #247, #248, #249
+
+- Ledger: `GroupNotFound = 26`, `GroupAlreadyExists = 27`,
+  `AlreadyGroupMember = 28`, `NotGroupMember = 29`,
+  `CoverageWindowTooShort = 30`.
+- Vault: `EmergencyWithdrawalPending = 9`, `NoEmergencyWithdrawal = 10`,
+  `EmergencyLocked = 11`.
